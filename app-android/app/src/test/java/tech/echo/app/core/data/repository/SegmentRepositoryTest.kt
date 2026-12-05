@@ -25,9 +25,33 @@ class SegmentRepositoryTest {
         override fun observeTotalDurationByDate(date: String): Flow<Long> = emptyFlow()
         override fun observeDailyCounts(): Flow<List<DayCount>> = emptyFlow()
         override suspend fun deleteOlderThan(beforeDate: String) = Unit
-        override suspend fun findUploadCandidates(): List<SegmentEntity> = uploadCandidates
+        override suspend fun findUploadCandidates(): List<SegmentEntity> =
+            uploadCandidates
+                .filter { it.status == SegmentStatus.RECORDED.name }
+                .sortedBy { it.startTime }
+        override suspend fun resetInFlightToRecorded(): Int = 0
+        override suspend fun resetFailedToRecorded(): Int = 0
         override suspend fun updateStatus(id: String, status: String) = Unit
-        override suspend fun markTranscribed(id: String, text: String, speakerLabel: String?) = Unit
+        override suspend fun markFailed(
+            id: String,
+            asrEngine: String?,
+            asrElapsedMs: Long?,
+            asrFallbackReason: String?,
+        ) = Unit
+        override suspend fun markNoSpeech(
+            id: String,
+            asrEngine: String?,
+            asrElapsedMs: Long?,
+            asrFallbackReason: String?,
+        ) = Unit
+        override suspend fun markTranscribed(
+            id: String,
+            text: String,
+            speakerLabel: String?,
+            asrEngine: String?,
+            asrElapsedMs: Long?,
+            asrFallbackReason: String?,
+        ) = Unit
         override suspend fun claimSpeakerForSegment(id: String, personName: String) {
             claimedSegment = id to personName
         }
@@ -91,7 +115,7 @@ class SegmentRepositoryTest {
     }
 
     @Test
-    fun `pending upload prioritizes fresh recorded segments before failed backlog`() = runTest {
+    fun `pending upload returns recorded segments in chronological order`() = runTest {
         val oldFailed = segment(id = "failed-old", startTime = 1, status = SegmentStatus.FAILED)
         val newRecorded = segment(id = "recorded-new", startTime = 3, status = SegmentStatus.RECORDED)
         val olderRecorded = segment(id = "recorded-old", startTime = 2, status = SegmentStatus.RECORDED)
@@ -101,7 +125,7 @@ class SegmentRepositoryTest {
 
         val pending = repository.findPendingUpload(limit = 3)
 
-        assertEquals(listOf("recorded-old", "recorded-new", "uploading"), pending.map { it.id })
+        assertEquals(listOf("recorded-old", "recorded-new"), pending.map { it.id })
     }
 
     private fun segment(
