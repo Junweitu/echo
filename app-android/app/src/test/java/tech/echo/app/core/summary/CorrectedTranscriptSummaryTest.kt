@@ -16,11 +16,11 @@ class CorrectedTranscriptSummaryTest {
             transcriptText = original, status = SegmentStatus.DONE.name,
             correctedTranscriptText = "預計報價92500元",
         )
-        val prompt = SummaryPromptBuilder.build("20261206", listOf(segment))
+        val prompt = SummaryPromptBuilder.build("20261206", listOf(segment), convertToTraditional = { it })
         assertTrue(prompt.contains("預計報價92500元"))
         assertFalse(prompt.contains(original))
         assertTrue(segment.transcriptText == original)
-        val restored = SummaryPromptBuilder.build("20261206", listOf(segment.copy(correctedTranscriptText = null)))
+        val restored = SummaryPromptBuilder.build("20261206", listOf(segment.copy(correctedTranscriptText = null)), convertToTraditional = { it })
         assertTrue(restored.contains(original))
     }
 }

@@ -13,6 +13,7 @@ object SummaryPromptBuilder {
         date: String,
         segments: List<SegmentEntity>,
         zoneId: ZoneId = ZoneId.systemDefault(),
+        convertToTraditional: (String) -> String = TraditionalChinese::convert,
     ): String {
         val transcript = segments.joinToString("\n") { segment ->
             val time = EchoDateFormatter.timeLabel(segment.startTime, zoneId)
@@ -21,7 +22,7 @@ object SummaryPromptBuilder {
                 ?: "未知說話者"
             val correction = segment.correctedTranscriptText?.takeIf { it.isNotBlank() }
             val text = (correction ?: EngineeringTermNormalizer.normalize(
-                TraditionalChinese.convert(segment.transcriptText.orEmpty())
+                convertToTraditional(segment.transcriptText.orEmpty())
             )).replace('\n', ' ').trim()
             "[$time] $speaker：$text"
         }
