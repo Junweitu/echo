@@ -52,6 +52,9 @@ class SegmentRepository @Inject constructor(
         asrFallbackReason: String?,
     ) = dao.markTranscribed(id, text, speakerLabel, asrEngine, asrElapsedMs, asrFallbackReason)
 
+    suspend fun replaceDoneAudioPath(id: String, originalPath: String, archivePath: String): Int =
+        dao.replaceDoneAudioPath(id, originalPath, archivePath)
+
     suspend fun claimSpeaker(
         date: String,
         segmentId: String,

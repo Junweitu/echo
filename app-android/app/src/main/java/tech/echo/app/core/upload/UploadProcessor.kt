@@ -1,6 +1,8 @@
 package tech.echo.app.core.upload
 
 import android.util.Log
+import kotlinx.coroutines.CancellationException
+import tech.echo.app.core.audio.AudioArchive
 import tech.echo.app.core.data.db.SegmentStatus
 import tech.echo.app.core.data.repository.SegmentRepository
 import tech.echo.app.core.text.EngineeringTermNormalizer
@@ -16,6 +18,7 @@ class UploadProcessor @Inject constructor(
     private val segmentRepository: SegmentRepository,
     private val asrClient: AsrClient,
     private val diagnosticsStore: AsrDiagnosticsStore,
+    private val audioArchive: AudioArchive,
 ) {
     suspend fun processPending(limit: Int = DEFAULT_LIMIT): UploadBatchResult {
         val pending = segmentRepository.findPendingUpload(limit)
@@ -24,6 +27,7 @@ class UploadProcessor @Inject constructor(
 
         pending.forEach { segment ->
             val audioFile = File(segment.audioPath)
+            var transcribed = false
             runCatching {
                 segmentRepository.updateStatus(segment.id, SegmentStatus.TRANSCRIBING.name)
                 val timeoutMs = segmentTimeoutMs(segment.durationMs)
@@ -43,6 +47,7 @@ class UploadProcessor @Inject constructor(
                     asrFallbackReason = diagnostic?.fallbackReason?.let(TraditionalChinese::convert),
                 )
                 completed += 1
+                transcribed = true
             }.onFailure { error ->
                 val diagnostic = diagnosticsStore.consume(audioFile.absolutePath)
                 val reason = buildString {
@@ -68,6 +73,16 @@ class UploadProcessor @Inject constructor(
                         asrFallbackReason = TraditionalChinese.convert(reason),
                     )
                     failed += 1
+                }
+            }
+            // 壓縮不屬於 ASR 成敗：只能在成功入庫後執行；失敗仍保留 DONE 及 WAV。
+            if (transcribed) {
+                try {
+                    audioArchive.compressDone(segment.id, audioFile)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Log.w(TAG, "Audio archive skipped id=${segment.id}", error)
                 }
             }
         }

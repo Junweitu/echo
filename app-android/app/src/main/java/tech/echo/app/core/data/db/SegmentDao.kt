@@ -78,6 +78,10 @@ interface SegmentDao {
         asrFallbackReason: String?,
     )
 
+    // 僅切換已成功轉寫且仍指向同一原檔的紀錄，避免覆寫較新的資料。
+    @Query("UPDATE segment SET audioPath = :archivePath WHERE id = :id AND status = 'DONE' AND audioPath = :originalPath")
+    suspend fun replaceDoneAudioPath(id: String, originalPath: String, archivePath: String): Int
+
     @Query("UPDATE segment SET speakerPersonId = :personName WHERE id = :id")
     suspend fun claimSpeakerForSegment(id: String, personName: String)
 

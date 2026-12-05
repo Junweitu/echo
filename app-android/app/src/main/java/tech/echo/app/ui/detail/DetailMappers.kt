@@ -11,6 +11,7 @@ import tech.echo.app.core.model.TranscriptSegment
 import tech.echo.app.core.text.EngineeringTermNormalizer
 import tech.echo.app.core.text.TraditionalChinese
 import tech.echo.app.core.time.EchoDateFormatter
+import java.io.File
 import java.time.Clock
 import java.time.ZoneId
 import java.util.Locale
@@ -59,7 +60,7 @@ object DetailMappers {
                 audioPath = segment.audioPath,
                 durationMs = segment.durationMs,
                 status = segment.status,
-                text = transcript + segment.asrDiagnosticDisplay(),
+                text = transcript + segment.asrDiagnosticDisplay() + segment.audioStorageDisplay(),
                 startTimeMs = segment.startTime,
             )
         }
@@ -95,6 +96,18 @@ object DetailMappers {
                 append('］')
             }
         }
+    }
+
+    private fun SegmentEntity.audioStorageDisplay(): String {
+        val file = File(audioPath)
+        if (!file.isFile) return ""
+        val format = when (file.extension.lowercase(Locale.ROOT)) {
+            "ogg" -> "Ogg／Opus（32 kbps 目標）"
+            "wav" -> "WAV（未壓縮）"
+            else -> return ""
+        }
+        val kb = String.format(Locale.US, "%.1f", file.length() / 1000.0)
+        return "\n［錄音儲存：$format · $kb KB］"
     }
 
     private fun String?.toUiStatus(): SummaryStatus =
