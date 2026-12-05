@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import tech.echo.app.core.model.TranscriptSegment
 import tech.echo.app.ui.theme.EchoListeningBlue
@@ -274,7 +276,7 @@ private fun SegmentRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             PlayCircleButton(
                 isPlaying = isPlaying,
-                enabled = segment.playbackParts().all { File(it.audioPath).isFile },
+                enabled = segment.playbackParts().any { File(it.audioPath).isFile },
                 onClick = onTogglePlayback,
             )
             Spacer(Modifier.width(10.dp))
@@ -284,7 +286,7 @@ private fun SegmentRow(
             )
             Spacer(Modifier.width(10.dp))
             VoiceInlinePlayer(
-                audioPaths = segment.playbackParts().map { it.audioPath },
+                parts = segment.playbackParts(),
                 durationMs = segment.durationMs,
                 isPlaying = isPlaying,
                 tint = segment.speakerTint(),
@@ -330,6 +332,7 @@ private fun TranscriptTextSheet(
     var draft by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf(false) }
+    var playingPartId by remember(segment.id) { mutableStateOf<String?>(null) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.background,
@@ -388,10 +391,35 @@ private fun TranscriptTextSheet(
             Spacer(Modifier.height(14.dp))
             Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 val parts = segment.playbackParts()
-                if (parts.size > 1) Text("同一談話，共 ${parts.size} 個音訊片段，依時間連續播放。")
+                if (parts.size > 1) Text("同一談話，共 ${parts.size} 個音訊片段；可選擇任一段獨立播放。")
                 parts.forEachIndexed { index, part ->
-                    if (parts.size > 1) {
+                    key(part.id) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("第 ${index + 1} 段 · ${part.time}", style = MaterialTheme.typography.labelMedium)
+                        Spacer(Modifier.weight(1f))
+                        Text(formatVoiceDuration(part.durationMs), style = MaterialTheme.typography.labelMedium)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PlayCircleButton(
+                            isPlaying = playingPartId == part.id,
+                            enabled = File(part.audioPath).isFile,
+                            onClick = {
+                                playingPartId = if (playingPartId == part.id) null else part.id
+                            },
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        VoiceInlinePlayer(
+                            parts = listOf(part),
+                            durationMs = part.durationMs,
+                            isPlaying = playingPartId == part.id,
+                            tint = part.speakerTint(),
+                            onPlaybackFinished = { if (playingPartId == part.id) playingPartId = null },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (!File(part.audioPath).isFile) {
+                        Text("此段音訊檔案目前無法讀取", color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.labelMedium)
                     }
                     Text(
                         text = part.text,
@@ -410,6 +438,7 @@ private fun TranscriptTextSheet(
                         }) { Text("修訂逐字稿") }
                     }
                     if (index < parts.lastIndex) HorizontalDivider()
+                    }
                 }
             }
             Spacer(Modifier.height(18.dp))
@@ -511,7 +540,7 @@ private fun SpeakerChip(
 
 @Composable
 private fun VoiceInlinePlayer(
-    audioPaths: List<String>,
+    parts: List<TranscriptSegment>,
     durationMs: Long,
     isPlaying: Boolean,
     tint: Color,
@@ -519,79 +548,96 @@ private fun VoiceInlinePlayer(
     modifier: Modifier = Modifier,
 ) {
     val onFinished by rememberUpdatedState(onPlaybackFinished)
-    var partIndex by remember(audioPaths) { mutableStateOf(0) }
-    var finishedMs by remember(audioPaths) { mutableStateOf(0L) }
-    var progressMs by remember(audioPaths) { mutableStateOf(0L) }
-    var player by remember(audioPaths) { mutableStateOf<MediaPlayer?>(null) }
-    var completed by remember(audioPaths) { mutableStateOf(false) }
-    var failed by remember(audioPaths) { mutableStateOf(false) }
-    var allFinished by remember(audioPaths) { mutableStateOf(false) }
-    val waveform = remember(audioPaths) { VoiceWaveform.heights(audioPaths.joinToString("|")) }
+    val latestParts by rememberUpdatedState(parts)
+    // Do not key a running player by paths: ASR/Opus updates may change them during playback.
+    var queue by remember { mutableStateOf<TranscriptPlaybackQueue?>(null) }
+    var resumeMs by remember { mutableStateOf(0) }
+    var finishedMs by remember { mutableStateOf(0L) }
+    var progressMs by remember { mutableStateOf(0L) }
+    var allFinished by remember { mutableStateOf(false) }
+    var errorParts by remember { mutableStateOf<List<Int>>(emptyList()) }
+    var shownPart by remember { mutableStateOf(0) }
+    var shownTotal by remember { mutableStateOf(0) }
+    val waveform = remember(parts.firstOrNull()?.id) { VoiceWaveform.heights(parts.firstOrNull()?.id.orEmpty()) }
 
-    DisposableEffect(audioPaths) {
-        onDispose { runCatching { player?.release() } }
-    }
-
-    LaunchedEffect(isPlaying, audioPaths) {
-        if (!isPlaying) {
-            runCatching { player?.pause() }
-            return@LaunchedEffect
-        }
-        if (allFinished) {
-            partIndex = 0
-            finishedMs = 0
-            progressMs = 0
+    LaunchedEffect(isPlaying) {
+        if (!isPlaying) return@LaunchedEffect
+        if (queue == null || allFinished) {
+            queue = TranscriptPlaybackQueue(latestParts)
+            resumeMs = 0
+            finishedMs = 0L
+            progressMs = 0L
             allFinished = false
+            errorParts = emptyList()
         }
-        failed = false
-        while (partIndex < audioPaths.size) {
-            val activePlayer = player ?: runCatching {
-                MediaPlayer().also { p ->
-                    try {
-                        p.setDataSource(audioPaths[partIndex])
-                        p.prepare()
-                        p.setOnCompletionListener { completed = true }
-                        p.setOnErrorListener { _, _, _ -> failed = true; true }
-                    } catch (e: Exception) {
-                        p.release()
-                        throw e
-                    }
+        val session = checkNotNull(queue)
+        shownTotal = session.size
+        while (!session.finished) {
+            val partNumber = session.index + 1
+            shownPart = partNumber
+            val part = session.resolve(latestParts)
+            var player: MediaPlayer? = null
+            var failed = false
+            var completed = false
+            var prepared = false
+            var actualDuration = part?.durationMs ?: 0L
+            try {
+                require(part != null && File(part.audioPath).isFile) { "Audio unavailable" }
+                val p = MediaPlayer()
+                player = p
+                p.setOnPreparedListener { prepared = true }
+                p.setOnCompletionListener { completed = true }
+                p.setOnErrorListener { _, _, _ -> failed = true; true }
+                p.setDataSource(part.audioPath)
+                p.prepareAsync()
+                var waited = 0
+                while (!prepared && !failed && waited < 100) {
+                    delay(100)
+                    waited++
                 }
-            }.getOrNull()?.also { player = it; completed = false } ?: run {
-                failed = true
-                onFinished()
-                return@LaunchedEffect
-            }
-            if (!completed && !failed) {
-                if (runCatching { activePlayer.start() }.isFailure) failed = true
+                check(prepared && !failed) { "Prepare failed or timed out" }
+                actualDuration = p.duration.toLong().coerceAtLeast(0L)
+                if (resumeMs > 0 && resumeMs < actualDuration) p.seekTo(resumeMs)
+                p.start()
                 while (!completed && !failed) {
-                    progressMs = finishedMs + runCatching { activePlayer.currentPosition.toLong() }.getOrDefault(0L)
+                    resumeMs = p.currentPosition.coerceAtLeast(0)
+                    progressMs = finishedMs + resumeMs
                     delay(100)
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                failed = true
+            } finally {
+                runCatching { player?.release() }
             }
-            if (failed) {
-                runCatching { activePlayer.release() }
-                player = null
-                onFinished()
-                return@LaunchedEffect
-            }
-            finishedMs += runCatching { activePlayer.duration.toLong() }.getOrDefault(0L)
+            if (failed) errorParts = errorParts + partNumber
+            // Move to the next item even if one file is unavailable. Report all skipped files.
+            finishedMs += actualDuration
             progressMs = finishedMs
-            activePlayer.release()
-            player = null
-            completed = false
-            partIndex++
+            resumeMs = 0
+            session.advance()
         }
         allFinished = true
         onFinished()
     }
 
-    VoiceWaveformBar(
-        heights = waveform,
-        progress = if (allFinished) 1f else (progressMs.toFloat() / durationMs.coerceAtLeast(1)).coerceIn(0f, 1f),
-        playedColor = tint,
-        modifier = modifier.height(32.dp),
-    )
+    Column(modifier = modifier) {
+        VoiceWaveformBar(
+            heights = waveform,
+            progress = if (allFinished && errorParts.isEmpty()) 1f else (progressMs.toFloat() / durationMs.coerceAtLeast(1)).coerceIn(0f, 1f),
+            playedColor = tint,
+            modifier = Modifier.fillMaxWidth().height(32.dp),
+        )
+        if (shownTotal > 1 && (isPlaying || progressMs > 0L)) {
+            Text("第 $shownPart / $shownTotal 段 · ${formatVoiceDuration(progressMs)}",
+                style = MaterialTheme.typography.labelSmall)
+        }
+        if (errorParts.isNotEmpty()) {
+            Text("無法播放第 ${errorParts.joinToString("、")} 段；可在完整轉寫中逐段重試。",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+        }
+    }
 }
 
 @Composable

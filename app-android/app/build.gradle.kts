@@ -19,8 +19,8 @@ android {
         applicationId = "tech.echo.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 29
-        versionName = "0.7.12-hyperos-capture-stability-zhTW"
+        versionCode = 30
+        versionName = "0.7.13-hyperos-segment-playback-zhTW"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
