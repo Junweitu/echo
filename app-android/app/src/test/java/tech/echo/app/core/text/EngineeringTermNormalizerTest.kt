@@ -57,4 +57,37 @@ class EngineeringTermNormalizerTest {
         val source = "今天下午去客戶那邊檢查網路設備，明天記得確認報價。"
         assertEquals(source, EngineeringTermNormalizer.normalize(source))
     }
+
+    @Test
+    fun correctsK100ContextBoundNetworkTerms() {
+        assertEquals(
+            "客戶的NVR無法連線到IP攝影機。確認DHCP、DNS和VLAN的設定是否正確？",
+            EngineeringTermNormalizer.normalize("客戶的NVR無法連線到IP設定機。確認DHCP Dms和VLAN的設定是否正確？"),
+        )
+        assertEquals(
+            "客戶的NVR無法連線到IP攝影機，確認DHCP、DNS和VLAN的設定是否正確？",
+            EngineeringTermNormalizer.normalize("客戶的NVR無法連線到IP設影機，確認DHCP Dms和vn的設定是否正確？"),
+        )
+    }
+
+    @Test
+    fun preservesAmbiguousNamesAndLegitimateContext() {
+        for (source in listOf(
+            "測試AMD處理器和UNV攝影機",
+            "測試UNV和RTSP的連線功能",
+            "測試amd和RTSP的連線功能",
+            "確認DMS和VN的設定",
+            "確認DHCP和DMS管理系統",
+            "確認IP設定機",
+            "我們是乙級電信工程業",
+        )) {
+            assertEquals(source, EngineeringTermNormalizer.normalize(source))
+        }
+    }
+
+    @Test
+    fun contextCorrectionsAreIdempotent() {
+        val once = EngineeringTermNormalizer.normalize("NVR無法連線到IP設影機，確認DHCP Dms和vn的設定")
+        assertEquals(once, EngineeringTermNormalizer.normalize(once))
+    }
 }

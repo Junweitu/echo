@@ -49,6 +49,23 @@ object EngineeringTermNormalizer {
             "Wi-Fi",
         )
 
+        // 只在網路配置的明確語境中校正近音縮寫，不全域替換 DMS / VN。
+        text = text.replace(
+            Regex("""(?i)(?<![A-Za-z0-9])(DHCP)\s*[、，,]?\s*dms(?![A-Za-z0-9])(?=\s*(?:和|及|與|、)\s*(?:VLAN|vn)\s*的?設定)"""),
+            "$1、DNS",
+        )
+        text = text.replace(
+            Regex("""(?i)(?<![A-Za-z0-9])(DHCP\s*[、，,]?\s*DNS\s*(?:和|及|與|、)\s*)vn(?![A-Za-z0-9])(?=\s*的?設定)"""),
+            "$1VLAN",
+        )
+
+        // NVR 連線到 IP 攝影機的明確語境，避免誤改一般的「設定機」。
+        text = text.replace(
+            Regex("""(?i)(?<![A-Za-z0-9])(NVR[^。！？\n]{0,24}?連線到\s*IP\s*)設(?:定|影)機"""),
+            "$1攝影機",
+        )
+
+        // UNV、AMD 本身是有效名稱，不能憑文字強制推測成 ONVIF。
         // 一串工程縮寫連續出現時，用頓號呈現，讓逐字稿更接近自然書寫。
         repeat(3) {
             text = text.replace(
