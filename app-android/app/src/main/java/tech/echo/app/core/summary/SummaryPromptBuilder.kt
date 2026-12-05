@@ -19,11 +19,10 @@ object SummaryPromptBuilder {
             val speaker = segment.speakerLabel?.takeIf { it.isNotBlank() }
                 ?.let { "說話者 $it" }
                 ?: "未知說話者"
-            val text = EngineeringTermNormalizer.normalize(
+            val correction = segment.correctedTranscriptText?.takeIf { it.isNotBlank() }
+            val text = (correction ?: EngineeringTermNormalizer.normalize(
                 TraditionalChinese.convert(segment.transcriptText.orEmpty())
-            )
-                .replace('\n', ' ')
-                .trim()
+            )).replace('\n', ' ').trim()
             "[$time] $speaker：$text"
         }
 
@@ -45,6 +44,7 @@ object SummaryPromptBuilder {
             - todos 只提取明確承諾、要做的動作或待追蹤事項。
             - inspirations 只提取有價值的想法，不要把普通聊天硬湊成靈感。
             - timeline 依時間順序輸出，topic 簡短。
+            - 金額、日期、數量依轉寫原值保留，不自行推測或修正；重要金額提示需核對錄音，不視為已驗證。
 
             當天轉寫：
             $transcript

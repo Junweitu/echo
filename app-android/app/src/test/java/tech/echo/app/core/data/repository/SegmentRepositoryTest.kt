@@ -53,6 +53,7 @@ class SegmentRepositoryTest {
             asrFallbackReason: String?,
         ) = Unit
         override suspend fun replaceDoneAudioPath(id: String, originalPath: String, archivePath: String): Int = 0
+        override suspend fun updateCorrection(id: String, date: String, text: String?): Int = 1
         override suspend fun claimSpeakerForSegment(id: String, personName: String) {
             claimedSegment = id to personName
         }

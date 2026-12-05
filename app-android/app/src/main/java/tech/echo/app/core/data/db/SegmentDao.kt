@@ -82,6 +82,9 @@ interface SegmentDao {
     @Query("UPDATE segment SET audioPath = :archivePath WHERE id = :id AND status = 'DONE' AND audioPath = :originalPath")
     suspend fun replaceDoneAudioPath(id: String, originalPath: String, archivePath: String): Int
 
+    @Query("UPDATE segment SET correctedTranscriptText = :text WHERE id = :id AND date = :date AND status = 'DONE'")
+    suspend fun updateCorrection(id: String, date: String, text: String?): Int
+
     @Query("UPDATE segment SET speakerPersonId = :personName WHERE id = :id")
     suspend fun claimSpeakerForSegment(id: String, personName: String)
 

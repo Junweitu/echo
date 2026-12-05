@@ -44,4 +44,9 @@ data class TranscriptSegment(
     val status: String,
     val text: String,
     val startTimeMs: Long = 0L,
+    val conversationId: String? = null,
+    val transcriptText: String = text,
+    val originalTranscriptText: String? = null,
+    val corrected: Boolean = false,
+    val parts: List<TranscriptSegment> = emptyList(),
 )

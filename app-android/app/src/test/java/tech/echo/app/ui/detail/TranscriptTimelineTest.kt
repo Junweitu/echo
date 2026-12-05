@@ -52,4 +52,16 @@ class TranscriptTimelineTest {
         text = "测试",
         startTimeMs = startTimeMs,
     )
+
+    @Test
+    fun joinsOnlyExplicitConversationInChronologicalOrder() {
+        val first = segment("a", "10:05", 100L).copy(conversationId = "a", durationMs = 60_000)
+        val second = segment("b", "10:06", 60_100L).copy(conversationId = "a", durationMs = 26_000)
+        val legacy = segment("c", "10:07", 86_100L)
+        val merged = TranscriptTimeline.mergeConversations(listOf(second, legacy, first))
+        val conversation = merged.single { it.parts.isNotEmpty() }
+        assertEquals(listOf("a", "b"), conversation.parts.map { it.id })
+        assertEquals(86_000L, conversation.durationMs)
+        assertEquals(2, merged.size)
+    }
 }

@@ -8,7 +8,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [SegmentEntity::class, DailySummaryEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -39,6 +39,13 @@ abstract class EchoDatabase : RoomDatabase() {
         }
 
         /** v2→v3：為每段轉寫加入 ASR 來源、耗時與備援原因。 */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `segment` ADD COLUMN `conversationId` TEXT")
+                db.execSQL("ALTER TABLE `segment` ADD COLUMN `correctedTranscriptText` TEXT")
+            }
+        }
+
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `segment` ADD COLUMN `asrEngine` TEXT")

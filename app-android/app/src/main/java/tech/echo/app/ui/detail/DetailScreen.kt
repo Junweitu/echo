@@ -58,6 +58,7 @@ fun DetailScreen(
                 else -> TranscriptTab(
                     segments = state.segments,
                     onClaimSpeaker = viewModel::claimSpeaker,
+                    onSaveCorrection = viewModel::saveCorrection,
                     modifier = Modifier.weight(1f),
                 )
             }

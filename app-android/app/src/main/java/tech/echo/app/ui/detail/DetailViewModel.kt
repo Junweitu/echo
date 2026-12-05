@@ -58,6 +58,12 @@ class DetailViewModel @Inject constructor(
         ),
     )
 
+    suspend fun saveCorrection(segmentId: String, text: String?): Boolean {
+        if (!segmentRepository.updateCorrection(segmentId, date, text)) return false
+        dailySummaryRepository.updateStatus(date, tech.echo.app.core.data.db.SummaryStatusDb.PENDING.name)
+        return true
+    }
+
     fun claimSpeaker(segmentId: String, speakerKey: String?, personName: String) {
         viewModelScope.launch {
             segmentRepository.claimSpeaker(

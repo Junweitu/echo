@@ -202,4 +202,19 @@ class RecordingEngineTest {
         assertEquals(1, recorded.size)
         assertEquals(100, readFrameTags(File(recorded.single().audioPath)).count { it == 150 })
     }
+
+    @Test
+    fun forcedSplitSharesConversationIdButSeparateSpeechDoesNot() = runTest {
+        val recorded = mutableListOf<SegmentEntity>()
+        val voice = AudioConfig.MAX_SEGMENT_MS / AudioConfig.FRAME_MS + 20
+        val tail = AudioConfig.SILENCE_END_FRAMES
+        val probs = List(voice) { 0.9f } + List(tail) { 0f } +
+            List(20) { 0.9f } + List(tail) { 0f }
+        newEngine(tmp.newFolder("conversation"), FakeVad(probs), recorded)
+            .run(probs.map { tagged(1) }.asFlow()) { 1_700_000_000_000L }
+        assertEquals(3, recorded.size)
+        assertTrue(recorded[0].conversationId != null)
+        assertEquals(recorded[0].conversationId, recorded[1].conversationId)
+        assertTrue(recorded[1].conversationId != recorded[2].conversationId)
+    }
 }

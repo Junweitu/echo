@@ -116,7 +116,7 @@ jobs:
 
       - name: Run K100 recording integrity and vocabulary regression tests
         working-directory: app-android
-        run: ./gradlew --no-daemon :app:testDebugUnitTest --tests "tech.echo.app.core.text.EngineeringTermNormalizerTest" --tests "tech.echo.app.core.audio.RecordingEngineTest" --tests "tech.echo.app.core.audio.VadStateMachineTest" --tests "tech.echo.app.core.audio.RingBufferTest" --tests "tech.echo.app.core.audio.WavWriterTest" --tests "tech.echo.app.core.audio.SafeAudioReplacementTest" --console=plain --stacktrace
+        run: ./gradlew --no-daemon :app:testDebugUnitTest --tests "tech.echo.app.core.text.EngineeringTermNormalizerTest" --tests "tech.echo.app.core.audio.RecordingEngineTest" --tests "tech.echo.app.core.audio.VadStateMachineTest" --tests "tech.echo.app.core.audio.RingBufferTest" --tests "tech.echo.app.core.audio.WavWriterTest" --tests "tech.echo.app.core.audio.SafeAudioReplacementTest" --tests "tech.echo.app.ui.detail.TranscriptTimelineTest" --tests "tech.echo.app.core.summary.CorrectedTranscriptSummaryTest" --console=plain --stacktrace
 
       - name: Build HyperOS stable-signed debug APK
         working-directory: app-android
@@ -141,7 +141,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: echo-0.7.10-hyperos-opus-archive-zhTW-apk
+          name: echo-0.7.11-hyperos-conversation-review-zhTW-apk
           path: app-android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14

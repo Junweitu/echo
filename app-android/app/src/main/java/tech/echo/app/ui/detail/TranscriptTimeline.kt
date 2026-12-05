@@ -10,7 +10,7 @@ data class TranscriptHourSection(
 
 object TranscriptTimeline {
     fun sections(segments: List<TranscriptSegment>): List<TranscriptHourSection> {
-        val sorted = segments.sortedWith(
+        val sorted = mergeConversations(segments).sortedWith(
             compareByDescending<TranscriptSegment> { it.startTimeMs }
                 .thenByDescending { it.id }
         )
@@ -24,6 +24,20 @@ object TranscriptTimeline {
                 )
             }
     }
+
+    /** Only explicitly linked new recordings are merged; no guessing from old timestamps. */
+    fun mergeConversations(segments: List<TranscriptSegment>): List<TranscriptSegment> =
+        segments.groupBy { it.conversationId?.let { id -> "conversation:$id" } ?: "segment:${it.id}" }
+            .values.map { rows ->
+                val ordered = rows.sortedWith(compareBy<TranscriptSegment> { it.startTimeMs }.thenBy { it.id })
+                val first = ordered.first()
+                if (ordered.size == 1) first else first.copy(
+                    durationMs = ordered.sumOf { it.durationMs },
+                    text = ordered.joinToString("\n") { it.transcriptText },
+                    transcriptText = ordered.joinToString("\n") { it.transcriptText },
+                    parts = ordered,
+                )
+            }
 
     fun itemIndexByHour(sections: List<TranscriptHourSection>): Map<String, Int> {
         var itemIndex = 0

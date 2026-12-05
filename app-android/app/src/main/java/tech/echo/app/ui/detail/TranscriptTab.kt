@@ -32,6 +32,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -74,9 +77,10 @@ fun TranscriptTab(
     segments: List<TranscriptSegment>,
     onClaimSpeaker: (segmentId: String, speakerKey: String?, personName: String) -> Unit,
     modifier: Modifier = Modifier,
+    onSaveCorrection: suspend (String, String?) -> Boolean = { _, _ -> false },
 ) {
     var claimingSegment by remember { mutableStateOf<TranscriptSegment?>(null) }
-    var readingSegment by remember { mutableStateOf<TranscriptSegment?>(null) }
+    var readingSegmentId by remember { mutableStateOf<String?>(null) }
     var playingSegmentId by remember { mutableStateOf<String?>(null) }
     val sections = remember(segments) { TranscriptTimeline.sections(segments) }
     val hourIndexes = remember(sections) { TranscriptTimeline.itemIndexByHour(sections) }
@@ -102,7 +106,7 @@ fun TranscriptTab(
                         segment = seg,
                         isPlaying = playingSegmentId == seg.id,
                         onClickSpeaker = { claimingSegment = seg },
-                        onOpenTranscript = { readingSegment = seg },
+                        onOpenTranscript = { readingSegmentId = seg.id; playingSegmentId = null },
                         onTogglePlayback = {
                             playingSegmentId = if (playingSegmentId == seg.id) null else seg.id
                         },
@@ -142,10 +146,11 @@ fun TranscriptTab(
         )
     }
 
-    readingSegment?.let { segment ->
+    sections.flatMap { it.segments }.firstOrNull { it.id == readingSegmentId }?.let { segment ->
         TranscriptTextSheet(
             segment = segment,
-            onDismiss = { readingSegment = null },
+            onSaveCorrection = onSaveCorrection,
+            onDismiss = { readingSegmentId = null },
         )
     }
 }
@@ -260,7 +265,7 @@ private fun SegmentRow(
             )
             Spacer(Modifier.weight(1f))
             Text(
-                formatVoiceDuration(segment.durationMs),
+                formatVoiceDuration(segment.durationMs) + if (segment.parts.isNotEmpty()) " · ${segment.parts.size} 段" else "",
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -269,7 +274,7 @@ private fun SegmentRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             PlayCircleButton(
                 isPlaying = isPlaying,
-                enabled = File(segment.audioPath).exists(),
+                enabled = segment.playbackParts().all { File(it.audioPath).isFile },
                 onClick = onTogglePlayback,
             )
             Spacer(Modifier.width(10.dp))
@@ -279,7 +284,7 @@ private fun SegmentRow(
             )
             Spacer(Modifier.width(10.dp))
             VoiceInlinePlayer(
-                audioPath = segment.audioPath,
+                audioPaths = segment.playbackParts().map { it.audioPath },
                 durationMs = segment.durationMs,
                 isPlaying = isPlaying,
                 tint = segment.speakerTint(),
@@ -290,7 +295,7 @@ private fun SegmentRow(
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                segment.text,
+                segment.transcriptText,
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 20.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
@@ -317,8 +322,14 @@ private fun SegmentRow(
 @Composable
 private fun TranscriptTextSheet(
     segment: TranscriptSegment,
+    onSaveCorrection: suspend (String, String?) -> Boolean,
     onDismiss: () -> Unit,
 ) {
+    var editing by remember { mutableStateOf<TranscriptSegment?>(null) }
+    val scope = rememberCoroutineScope()
+    var draft by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf(false) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.background,
@@ -375,19 +386,77 @@ private fun TranscriptTextSheet(
             Spacer(Modifier.height(14.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.62f))
             Spacer(Modifier.height(14.dp))
-            Text(
-                text = segment.text,
-                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 24.sp),
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-            )
+            Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                val parts = segment.playbackParts()
+                if (parts.size > 1) Text("同一談話，共 ${parts.size} 個音訊片段，依時間連續播放。")
+                parts.forEachIndexed { index, part ->
+                    if (parts.size > 1) {
+                        Text("第 ${index + 1} 段 · ${part.time}", style = MaterialTheme.typography.labelMedium)
+                    }
+                    Text(
+                        text = part.text,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 24.sp),
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    if (part.status == "DONE") {
+                        if (Regex("[0-9０-９零〇一二兩三四五六七八九十百千萬億,，.．]+\\s*(?:元|塊)").containsMatchIn(part.transcriptText)) {
+                            Text("金額請回聽確認；語音辨識可能誤判。", color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.labelMedium)
+                        }
+                        TextButton(onClick = {
+                            draft = part.transcriptText
+                            saveError = false
+                            editing = part
+                        }) { Text("修訂逐字稿") }
+                    }
+                    if (index < parts.lastIndex) HorizontalDivider()
+                }
+            }
             Spacer(Modifier.height(18.dp))
         }
     }
+    editing?.let { part ->
+        AlertDialog(
+            onDismissRequest = { if (!saving) editing = null },
+            title = { Text("修訂逐字稿") },
+            text = {
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    Text("修訂不會覆寫原辨識文字；請依原始錄音修正金額。")
+                    OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.fillMaxWidth(),
+                        enabled = !saving, minLines = 4, label = { Text("修訂文字") })
+                    if (part.corrected) Text("原辨識文字：${part.originalTranscriptText.orEmpty()}")
+                    if (saveError) Text("儲存失敗，請重試。", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !saving && draft.isNotBlank(), onClick = {
+                    saving = true
+                    scope.launch {
+                        val ok = runCatching { onSaveCorrection(part.id, draft) }.getOrDefault(false)
+                        saving = false
+                        if (ok) editing = null else saveError = true
+                    }
+                }) { Text("儲存") }
+            },
+            dismissButton = {
+                Row {
+                    if (part.corrected) TextButton(enabled = !saving, onClick = {
+                        saving = true
+                        scope.launch {
+                            val ok = runCatching { onSaveCorrection(part.id, null) }.getOrDefault(false)
+                            saving = false
+                            if (ok) editing = null else saveError = true
+                        }
+                    }) { Text("還原") }
+                    TextButton(enabled = !saving, onClick = { editing = null }) { Text("取消") }
+                }
+            },
+        )
+    }
 }
+
+private fun TranscriptSegment.playbackParts(): List<TranscriptSegment> =
+    parts.ifEmpty { listOf(this) }
 
 @Composable
 private fun PlayCircleButton(
@@ -442,72 +511,84 @@ private fun SpeakerChip(
 
 @Composable
 private fun VoiceInlinePlayer(
-    audioPath: String,
+    audioPaths: List<String>,
     durationMs: Long,
     isPlaying: Boolean,
     tint: Color,
     onPlaybackFinished: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val audioFile = remember(audioPath) { File(audioPath) }
     val onFinished by rememberUpdatedState(onPlaybackFinished)
-    var progressMs by remember(audioPath) { mutableStateOf(0) }
-    var failed by remember(audioPath) { mutableStateOf(false) }
-    var player by remember(audioPath) { mutableStateOf<MediaPlayer?>(null) }
-    val waveform = remember(audioPath) { VoiceWaveform.heights(audioPath) }
+    var partIndex by remember(audioPaths) { mutableStateOf(0) }
+    var finishedMs by remember(audioPaths) { mutableStateOf(0L) }
+    var progressMs by remember(audioPaths) { mutableStateOf(0L) }
+    var player by remember(audioPaths) { mutableStateOf<MediaPlayer?>(null) }
+    var completed by remember(audioPaths) { mutableStateOf(false) }
+    var failed by remember(audioPaths) { mutableStateOf(false) }
+    var allFinished by remember(audioPaths) { mutableStateOf(false) }
+    val waveform = remember(audioPaths) { VoiceWaveform.heights(audioPaths.joinToString("|")) }
 
-    DisposableEffect(audioPath) {
-        onDispose {
-            runCatching { player?.release() }
-        }
+    DisposableEffect(audioPaths) {
+        onDispose { runCatching { player?.release() } }
     }
 
-    LaunchedEffect(isPlaying, audioPath) {
-        if (isPlaying) {
+    LaunchedEffect(isPlaying, audioPaths) {
+        if (!isPlaying) {
+            runCatching { player?.pause() }
+            return@LaunchedEffect
+        }
+        if (allFinished) {
+            partIndex = 0
+            finishedMs = 0
+            progressMs = 0
+            allFinished = false
+        }
+        failed = false
+        while (partIndex < audioPaths.size) {
             val activePlayer = player ?: runCatching {
-                MediaPlayer().apply {
-                    setDataSource(audioPath)
-                    prepare()
-                    setOnCompletionListener {
-                        progressMs = duration
-                        onFinished()
+                MediaPlayer().also { p ->
+                    try {
+                        p.setDataSource(audioPaths[partIndex])
+                        p.prepare()
+                        p.setOnCompletionListener { completed = true }
+                        p.setOnErrorListener { _, _, _ -> failed = true; true }
+                    } catch (e: Exception) {
+                        p.release()
+                        throw e
                     }
                 }
-            }.onFailure {
+            }.getOrNull()?.also { player = it; completed = false } ?: run {
                 failed = true
                 onFinished()
-            }.getOrNull()?.also { player = it } ?: return@LaunchedEffect
-
-            if (!activePlayer.isPlaying) {
-                if (activePlayer.currentPosition >= activePlayer.duration - 100) {
-                    activePlayer.seekTo(0)
-                    progressMs = 0
+                return@LaunchedEffect
+            }
+            if (!completed && !failed) {
+                if (runCatching { activePlayer.start() }.isFailure) failed = true
+                while (!completed && !failed) {
+                    progressMs = finishedMs + runCatching { activePlayer.currentPosition.toLong() }.getOrDefault(0L)
+                    delay(100)
                 }
-                runCatching { activePlayer.start() }
             }
-            while (isPlaying && activePlayer.isPlaying) {
-                progressMs = activePlayer.currentPosition
-                delay(200)
+            if (failed) {
+                runCatching { activePlayer.release() }
+                player = null
+                onFinished()
+                return@LaunchedEffect
             }
-        } else {
-            player?.takeIf { it.isPlaying }?.let { activePlayer ->
-                runCatching { activePlayer.pause() }
-            }
+            finishedMs += runCatching { activePlayer.duration.toLong() }.getOrDefault(0L)
+            progressMs = finishedMs
+            activePlayer.release()
+            player = null
+            completed = false
+            partIndex++
         }
-    }
-
-    val totalMs = remember(durationMs, player) {
-        player?.duration?.takeIf { it > 0 }?.toLong() ?: durationMs
-    }.coerceAtLeast(1)
-    val progress = if (audioFile.exists() && !failed) {
-        (progressMs.toFloat() / totalMs).coerceIn(0f, 1f)
-    } else {
-        0f
+        allFinished = true
+        onFinished()
     }
 
     VoiceWaveformBar(
         heights = waveform,
-        progress = progress,
+        progress = if (allFinished) 1f else (progressMs.toFloat() / durationMs.coerceAtLeast(1)).coerceIn(0f, 1f),
         playedColor = tint,
         modifier = modifier.height(32.dp),
     )

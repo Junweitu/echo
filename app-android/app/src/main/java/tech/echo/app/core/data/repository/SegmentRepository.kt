@@ -55,6 +55,9 @@ class SegmentRepository @Inject constructor(
     suspend fun replaceDoneAudioPath(id: String, originalPath: String, archivePath: String): Int =
         dao.replaceDoneAudioPath(id, originalPath, archivePath)
 
+    suspend fun updateCorrection(id: String, date: String, text: String?): Boolean =
+        dao.updateCorrection(id, date, text?.trim()?.takeIf { it.isNotBlank() }) == 1
+
     suspend fun claimSpeaker(
         date: String,
         segmentId: String,

@@ -38,6 +38,7 @@ class RecordingEngine(
     /** 当前正在写的段；null 表示未在录入。 */
     private var writer: WavWriter? = null
     private var currentSegmentId: String? = null
+    private var currentConversationId: String? = null
     private var currentStartTime: Long = 0L
 
     private val dayFormat = SimpleDateFormat("yyyyMMdd", Locale.US)
@@ -78,7 +79,7 @@ class RecordingEngine(
                         // 超长强制切段：先落当前段，再把本帧作为新段开头
                         finishSegment(frame, append = false, durationMs = event.durationMs)
                         ringBuffer.clear()
-                        startSegment(frame, nowMs())
+                        startSegment(frame, nowMs(), currentConversationId)
                     }
                     is VadEvent.SegmentDiscarded -> discardSegment()
                     is VadEvent.Idle -> { /* 静音待命，无动作 */ }
@@ -97,7 +98,7 @@ class RecordingEngine(
     }
 
     /** 开新段：建 WAV、把环形缓冲里的历史帧补到开头、写入触发帧。 */
-    private fun startSegment(triggerFrame: ShortArray, startTime: Long) {
+    private fun startSegment(triggerFrame: ShortArray, startTime: Long, continuationId: String? = null) {
         val id = UUID.randomUUID().toString()
         val day = dayFormat.format(startTime)
         val file = File(File(audioDir, day), "$id.${WavWriter.EXT}")
@@ -114,6 +115,7 @@ class RecordingEngine(
         }
         writer = w
         currentSegmentId = id
+        currentConversationId = continuationId ?: id
         currentStartTime = startTime
         ringBuffer.clear() // 历史已补进段，清掉避免下段重复
         onDiagnostic("segment_start id=$id frame=$frameCount maxProbability=$maxProbability")
@@ -144,6 +146,7 @@ class RecordingEngine(
                     durationMs = durationMs,
                     audioPath = file.absolutePath,
                     status = SegmentStatus.RECORDED.name,
+                    conversationId = currentConversationId,
                 )
             )
             onDiagnostic("segment_recorded id=$id durationMs=$durationMs path=${file.absolutePath}")

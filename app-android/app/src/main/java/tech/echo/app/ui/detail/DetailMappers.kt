@@ -46,7 +46,9 @@ object DetailMappers {
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): List<TranscriptSegment> =
         segments.sortedByDescending { it.startTime }.map { segment ->
-            val transcript = segment.transcriptText
+            val original = segment.transcriptText
+            val correction = segment.correctedTranscriptText?.takeIf { it.isNotBlank() }
+            val transcript = correction ?: original
                 ?.takeIf { it.isNotBlank() }
                 ?.let(TraditionalChinese::convert)
                 ?.let(EngineeringTermNormalizer::normalize)
@@ -60,8 +62,12 @@ object DetailMappers {
                 audioPath = segment.audioPath,
                 durationMs = segment.durationMs,
                 status = segment.status,
-                text = transcript + segment.asrDiagnosticDisplay() + segment.audioStorageDisplay(),
+                text = transcript + (if (correction != null) "\n［已人工修訂；原辨識文字保留］" else "") + segment.asrDiagnosticDisplay() + segment.audioStorageDisplay(),
                 startTimeMs = segment.startTime,
+                conversationId = segment.conversationId,
+                transcriptText = transcript,
+                originalTranscriptText = original,
+                corrected = correction != null,
             )
         }
 

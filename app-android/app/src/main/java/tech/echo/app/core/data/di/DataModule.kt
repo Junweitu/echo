@@ -20,7 +20,7 @@ object DataModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): EchoDatabase =
         Room.databaseBuilder(context, EchoDatabase::class.java, EchoDatabase.NAME)
-            .addMigrations(EchoDatabase.MIGRATION_1_2, EchoDatabase.MIGRATION_2_3)
+            .addMigrations(EchoDatabase.MIGRATION_1_2, EchoDatabase.MIGRATION_2_3, EchoDatabase.MIGRATION_3_4)
             .build()
 
     @Provides

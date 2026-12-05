@@ -25,4 +25,8 @@ data class SegmentEntity(
     val asrElapsedMs: Long? = null,
     /** Samsung 失敗而改用 Vosk 時，記錄 Samsung 的失敗原因。 */
     val asrFallbackReason: String? = null,
+    /** 相同談話因最長片段限制而切分時，共用此 ID；舊紀錄為 null。 */
+    val conversationId: String? = null,
+    /** 人工修訂另存，不覆寫原有辨識結果。 */
+    val correctedTranscriptText: String? = null,
 )
