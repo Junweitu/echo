@@ -26,6 +26,11 @@ class HybridAsrClient @Inject constructor(
 
     override suspend fun transcribe(audioFile: File): List<AsrUtterance> {
         val startedAt = System.currentTimeMillis()
+        // K100 實機已反覆出現 ERROR_CLIENT；暫停自動系統辨識以排除搶麥克風風險。
+        // 設定頁獨立 SystemSpeechDiagnostic 仍可手動測試。
+        if (!ENABLE_AUTOMATIC_SYSTEM_ASR) {
+            return transcribeOnDevice(audioFile, startedAt, "為保護連續錄音，暫停系統語音辨識")
+        }
         val disabled = systemDisabledReason
         if (disabled != null) {
             return transcribeOnDevice(
@@ -118,6 +123,7 @@ class HybridAsrClient @Inject constructor(
 
     companion object {
         private const val TAG = "EchoHybridAsr"
+        private const val ENABLE_AUTOMATIC_SYSTEM_ASR = false
         private const val SYSTEM_ERROR_CLIENT = 5
     }
 }

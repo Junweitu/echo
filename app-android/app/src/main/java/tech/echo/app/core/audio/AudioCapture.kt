@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresPermission
 import kotlinx.coroutines.channels.awaitClose
@@ -72,6 +73,7 @@ class AudioCapture {
         val readThread = Thread {
             val frame = ShortArray(AudioConfig.FRAME_SAMPLES)
             var frames = 0
+            var lastSilenced: Boolean? = null
             try {
                 while (running.get() && isActive) {
                     var offset = 0
@@ -87,6 +89,13 @@ class AudioCapture {
                     }
                     if (offset == frame.size) {
                         frames++
+                        if (Build.VERSION.SDK_INT >= 29 && frames % 10 == 0) {
+                            val silenced = runCatching { record.activeRecordingConfiguration?.isClientSilenced }.getOrNull()
+                            if (silenced != lastSilenced) {
+                                Log.w(TAG, "microphone clientSilenced=$silenced frames=$frames")
+                                lastSilenced = silenced
+                            }
+                        }
                         // 使用有界緩衝與背壓，不再默默丟棄傳送失敗的 PCM 幀。
                         val sent = trySendBlocking(frame.copyOf())
                         if (sent.isFailure) {

@@ -21,6 +21,11 @@ class AdaptiveEnergyVadDetector(
     private var noiseFloor = INITIAL_NOISE_FLOOR
     private var smoothedRms = 0f
     private var initialized = false
+    private var recordingActive = false
+
+    override fun setRecordingActive(active: Boolean) {
+        recordingActive = active
+    }
 
     override fun probability(frame: ShortArray): Float {
         if (frame.isEmpty()) return 0f
@@ -39,13 +44,17 @@ class AdaptiveEnergyVadDetector(
             smoothedRms * SMOOTHING_KEEP + rms * (1f - SMOOTHING_KEEP)
         }
 
-        val threshold = max(minimumSpeechRms, noiseFloor * speechToNoiseRatio)
+        val idleThreshold = max(minimumSpeechRms, noiseFloor * speechToNoiseRatio)
+        // 收音啟動後固定背景估計，並限制續錄門檻，避免較小聲的後續句被噪音門檻吞掉。
+        val threshold = if (recordingActive) minOf(idleThreshold, max(minimumSpeechRms, 0.006f)) else idleThreshold
         val ratio = smoothedRms / threshold.coerceAtLeast(0.0001f)
 
         // 靜音/普通底噪快速跟隨；超過語音門檻時仍非常緩慢向上適應，
         // 避免突然出現的持續性風扇或車內噪音讓 Echo 永久錄音。
         val likelySpeech = smoothedRms >= threshold
-        if (likelySpeech) {
+        if (recordingActive) {
+            // 錄音期間不提高或降低背景估計，強制切段時也不重新校準。
+        } else if (likelySpeech) {
             val ceiling = (smoothedRms / speechToNoiseRatio).coerceAtMost(MAX_NOISE_FLOOR)
             if (ceiling > noiseFloor) {
                 noiseFloor += (ceiling - noiseFloor) * SPEECH_NOISE_RISE_ALPHA
@@ -65,6 +74,7 @@ class AdaptiveEnergyVadDetector(
         noiseFloor = INITIAL_NOISE_FLOOR
         smoothedRms = 0f
         initialized = false
+        recordingActive = false
     }
 
     override fun close() = Unit

@@ -65,6 +65,7 @@ class RecordingEngine(
         try {
             frames.collect { frame ->
                 frameCount++
+                vad.setRecordingActive(writer != null)
                 val probability = vad.probability(frame)
                 if (probability > maxProbability) maxProbability = probability
                 when (val event = stateMachine.feed(probability)) {
@@ -134,6 +135,8 @@ class RecordingEngine(
             throw it
         }
         val file = w.file
+        // VAD 有效語音長度不含預錄及尾端，播放長度應依實際 PCM 計算。
+        val actualDurationMs = (file.length() - WavWriter.WAV_HEADER_SIZE).coerceAtLeast(0L) * 1000L / (AudioConfig.SAMPLE_RATE * 2L)
         writer = null
         currentSegmentId = null
         // 入庫失敗不可靜默繼續：WAV 仍保留，由服務呈現錄音中斷。
@@ -143,13 +146,13 @@ class RecordingEngine(
                     id = id,
                     date = dayFormat.format(currentStartTime),
                     startTime = currentStartTime,
-                    durationMs = durationMs,
+                    durationMs = actualDurationMs,
                     audioPath = file.absolutePath,
                     status = SegmentStatus.RECORDED.name,
                     conversationId = currentConversationId,
                 )
             )
-            onDiagnostic("segment_recorded id=$id durationMs=$durationMs path=${file.absolutePath}")
+            onDiagnostic("segment_recorded id=$id effectiveMs=$durationMs actualMs=$actualDurationMs path=${file.absolutePath}")
         }.onFailure {
             onDiagnostic("segment_insert_failed id=$id error=${it.message}")
             throw it

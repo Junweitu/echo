@@ -18,7 +18,7 @@ object AudioConfig {
     // —— 超低功耗 VAD 狀態機 ——
     const val VAD_THRESHOLD = 0.5f
     /** 已開始錄音時採較低門檻，保護尾音及較輕的語音。 */
-    const val VAD_CONTINUATION_THRESHOLD = 0.30f
+    const val VAD_CONTINUATION_THRESHOLD = 0.20f
 
     /** 舊測試/相容程式碼保留；0.7.0 正式路徑改由 AdaptiveEnergyVadDetector 自行估底噪。 */
     const val ENERGY_VAD_RMS_THRESHOLD = 0.006f
@@ -26,8 +26,8 @@ object AudioConfig {
     /** 連續約 200ms 明顯人聲才啟動片段，避免碰撞聲誤觸發。 */
     const val SPEECH_START_FRAMES = 2
 
-    /** 約 4 秒靜音才結束一段，優先保留自然停頓及後續語句。 */
-    const val SILENCE_END_FRAMES = 40
+    /** 約 8 秒靜音才結束一段，優先保留自然停頓及後續語句。 */
+    const val SILENCE_END_FRAMES = 80
 
     // —— 環形預錄緩衝 ——
     /** 觸發前保留 3 秒，補回較輕的句首。 */
@@ -36,7 +36,7 @@ object AudioConfig {
 
     // —— 片段邊界 ——
     /** 保留短促回應、數字與英文縮寫，由 ASR 判定是否有語音。 */
-    const val MIN_SEGMENT_MS = 300
+    const val MIN_SEGMENT_MS = 200
 
     /** 單段最多 60 秒，避免超長檔佔用記憶體。 */
     const val MAX_SEGMENT_MS = 60_000

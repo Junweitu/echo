@@ -113,8 +113,8 @@ class RecordingEngineTest {
         assertEquals("应落盘一段", 1, recorded.size)
         val seg = recorded.first()
 
-        // 2) 时长正确：有效内容 = voicedTotal 帧
-        assertEquals(voicedTotal.toLong() * AudioConfig.FRAME_MS, seg.durationMs)
+        // 2) 播放長度以實際音訊檔案為準，包含預錄及尾端。
+        assertEquals((File(seg.audioPath).length() - WavWriter.WAV_HEADER_SIZE) * 1000L / (AudioConfig.SAMPLE_RATE * 2L), seg.durationMs)
 
         // 3) 文件确实存在于 audio/{yyyyMMdd}/ 下
         val file = File(seg.audioPath)
@@ -160,7 +160,7 @@ class RecordingEngineTest {
 
         assertEquals("应落盘两段", 2, recorded.size)
         recorded.forEach {
-            assertEquals(voiced.toLong() * AudioConfig.FRAME_MS, it.durationMs)
+            assertEquals((File(it.audioPath).length() - WavWriter.WAV_HEADER_SIZE) * 1000L / (AudioConfig.SAMPLE_RATE * 2L), it.durationMs)
             assertTrue(File(it.audioPath).exists())
         }
     }
@@ -216,5 +216,32 @@ class RecordingEngineTest {
         assertTrue(recorded[0].conversationId != null)
         assertEquals(recorded[0].conversationId, recorded[1].conversationId)
         assertTrue(recorded[1].conversationId != recorded[2].conversationId)
+    }
+
+    @Test
+    fun sustainedSpeechWithQuieterSyllablesIsNotLearnedAsNoise() = runTest {
+        val recorded = mutableListOf<SegmentEntity>()
+        val quiet = List(60) { tagged(25) }
+        val loud = List(20) { tagged(700) }
+        val continued = List(400) { tagged(140) }
+        val tail = List(AudioConfig.SILENCE_END_FRAMES + 10) { tagged(25) }
+        newEngine(tmp.newFolder("sustained"), AdaptiveEnergyVadDetector(), recorded)
+            .run((quiet + loud + continued + tail).asFlow()) { 1_700_000_000_000L }
+        assertEquals(1, recorded.size)
+        val tags = readFrameTags(File(recorded.single().audioPath))
+        assertEquals(20, tags.count { it == 700 })
+        assertEquals(400, tags.count { it == 140 })
+        assertEquals(tags.size.toLong() * AudioConfig.FRAME_MS, recorded.single().durationMs)
+    }
+
+    @Test
+    fun sixSecondPauseDoesNotCutOngoingConversation() = runTest {
+        val recorded = mutableListOf<SegmentEntity>()
+        val probs = List(50) { 0.9f } + List(60) { 0f } +
+            List(100) { 0.4f } + List(AudioConfig.SILENCE_END_FRAMES) { 0f }
+        newEngine(tmp.newFolder("pause"), FakeVad(probs), recorded)
+            .run(probs.mapIndexed { index, _ -> tagged(index + 1) }.asFlow()) { 1_700_000_000_000L }
+        assertEquals(1, recorded.size)
+        assertEquals((1..probs.size).toList(), readFrameTags(File(recorded.single().audioPath)))
     }
 }

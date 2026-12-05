@@ -14,6 +14,9 @@ interface VadDetector {
      */
     fun probability(frame: ShortArray): Float
 
+    /** 錄音中停止將語音學成背景噪音；其他偵測器可不實作。 */
+    fun setRecordingActive(active: Boolean) {}
+
     /** 重置内部状态（Silero 是有状态 RNN，新会话或长静音后需重置）。 */
     fun reset()
 
