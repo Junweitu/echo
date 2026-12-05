@@ -14,10 +14,10 @@ object EngineeringTermNormalizer {
     fun normalize(input: String): String {
         var text = input
 
-        // 實機觀察：語音「DVR、PoE交換器」偶爾會黏成 dvrpl交換器。
+        // 實機觀察：語音「DVR、PoE交換器」偶爾會黏成 dvrpl、dvrple 等字串。
         // 只在後面緊接「交換器／交換機」時修正，避免誤改一般英文。
         text = text.replace(
-            Regex("""(?i)(?<![A-Za-z0-9])d\s*v\s*r\s*p\s*[l1i](?![A-Za-z0-9])(?=\s*交換(?:器|機))"""),
+            Regex("""(?i)(?<![A-Za-z0-9])d\s*v\s*r\s*p\s*[l1i](?:\s*e)?(?![A-Za-z0-9])(?=\s*交換(?:器|機))"""),
             "DVR、PoE",
         )
         text = text.replace(

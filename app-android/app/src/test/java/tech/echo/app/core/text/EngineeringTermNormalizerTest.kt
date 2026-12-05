@@ -14,6 +14,29 @@ class EngineeringTermNormalizerTest {
     }
 
     @Test
+    fun normalizesK100RealWorldDvrpleTranscript() {
+        val source = "今天早上我先處理公司的監視器問題，下午準備去客戶那邊檢查網路設備，順便確認NVR dvrple交換器跟門禁系統明天再打電話確認報價。"
+        val expected = "今天早上我先處理公司的監視器問題，下午準備去客戶那邊檢查網路設備，順便確認NVR、DVR、PoE交換器跟門禁系統明天再打電話確認報價。"
+        assertEquals(expected, EngineeringTermNormalizer.normalize(source))
+        assertEquals(expected, EngineeringTermNormalizer.normalize(expected))
+    }
+
+    @Test
+    fun normalizesContextBoundDvrPoeVariants() {
+        for (variant in listOf("dvrpl", "dvrple", "DVR P L E", "dvrp1e", "dvrpie", "dvrpoe")) {
+            assertEquals("DVR、PoE交換器", EngineeringTermNormalizer.normalize(variant + "交換器"))
+            assertEquals("DVR、PoE交換機", EngineeringTermNormalizer.normalize(variant + "交換機"))
+        }
+    }
+
+    @Test
+    fun doesNotGuessAmbiguousDvrpleOutsideSwitchContext() {
+        for (source in listOf("dvrple", "dvrple型號", "xdvrple交換器", "dvrplex交換器")) {
+            assertEquals(source, EngineeringTermNormalizer.normalize(source))
+        }
+    }
+
+    @Test
     fun normalizesSeparatedBasicModelOutput() {
         assertEquals(
             "DVR、NVR、PoE",
