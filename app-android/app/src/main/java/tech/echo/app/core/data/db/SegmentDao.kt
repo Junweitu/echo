@@ -54,6 +54,17 @@ interface SegmentDao {
     )
 
     @Query(
+        "UPDATE segment SET asrEngine = :asrEngine, asrElapsedMs = :asrElapsedMs, " +
+            "asrFallbackReason = :asrFallbackReason, status = 'NO_SPEECH' WHERE id = :id"
+    )
+    suspend fun markNoSpeech(
+        id: String,
+        asrEngine: String?,
+        asrElapsedMs: Long?,
+        asrFallbackReason: String?,
+    )
+
+    @Query(
         "UPDATE segment SET transcriptText = :text, speakerLabel = :speakerLabel, " +
             "asrEngine = :asrEngine, asrElapsedMs = :asrElapsedMs, asrFallbackReason = :asrFallbackReason, " +
             "status = 'DONE' WHERE id = :id"

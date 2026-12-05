@@ -75,6 +75,7 @@ object DetailMappers {
             SegmentStatus.UPLOADING.name,
             SegmentStatus.TRANSCRIBING.name -> "正在轉寫"
             SegmentStatus.FAILED.name -> "轉寫失敗，背景會重試"
+            SegmentStatus.NO_SPEECH.name -> "未偵測到可辨識語音（原始錄音已保留）"
             else -> "暫無轉寫文字"
         }
 

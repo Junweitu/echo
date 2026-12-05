@@ -10,4 +10,5 @@ enum class SegmentStatus {
     TRANSCRIBING,  // 转写中（阶段 2）
     DONE,          // 转写完成（阶段 2）
     FAILED,        // 失败（阶段 2，后台静默重试）
+    NO_SPEECH,     // 音訊存在，但辨識器確認沒有足夠可辨識的人聲；不重試
 }

@@ -96,6 +96,8 @@ class MlKitOnDeviceAsrClient @Inject constructor(
                 engine = first.label,
                 fallbackReason = first.fallbackReason,
             )
+        } catch (noSpeech: NoSpeechDetectedException) {
+            throw noSpeech
         } catch (advancedError: Throwable) {
             if (first.mode != SpeechRecognizerOptions.Mode.MODE_ADVANCED) throw advancedError
 
@@ -133,9 +135,17 @@ class MlKitOnDeviceAsrClient @Inject constructor(
                         if (text.isNotEmpty()) finalTexts += text
                     }
                     is SpeechRecognizerResponse.ErrorResponse -> {
+                        val message = response.e.message ?: "未知錯誤"
+                        if (
+                            response.e.errorCode == 0 &&
+                            message.contains("NO_SPEECH_DETECTED", ignoreCase = true)
+                        ) {
+                            throw NoSpeechDetectedException(
+                                "Google 本機語音辨識未偵測到可辨識語音：$message (code=${response.e.errorCode})"
+                            )
+                        }
                         throw IOException(
-                            "Google 本機語音辨識失敗：${response.e.message ?: "未知錯誤"} " +
-                                "(code=${response.e.errorCode})"
+                            "Google 本機語音辨識失敗：$message (code=${response.e.errorCode})"
                         )
                     }
                     else -> Unit

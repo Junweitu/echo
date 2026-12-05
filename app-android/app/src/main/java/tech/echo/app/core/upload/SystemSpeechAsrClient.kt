@@ -151,8 +151,9 @@ class SystemSpeechAsrClient @Inject constructor(
                     override fun onError(error: Int) {
                         finish(
                             Result.failure(
-                                IOException(
-                                    "系統語音辨識失敗：error=$error (${errorName(error)})"
+                                SystemSpeechException(
+                                    errorCode = error,
+                                    errorName = errorName(error),
                                 )
                             )
                         )

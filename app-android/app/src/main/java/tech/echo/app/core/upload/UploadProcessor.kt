@@ -3,6 +3,7 @@ package tech.echo.app.core.upload
 import android.util.Log
 import tech.echo.app.core.data.db.SegmentStatus
 import tech.echo.app.core.data.repository.SegmentRepository
+import tech.echo.app.core.text.EngineeringTermNormalizer
 import tech.echo.app.core.text.TraditionalChinese
 import java.io.File
 import java.io.IOException
@@ -33,7 +34,9 @@ class UploadProcessor @Inject constructor(
                 val diagnostic = diagnosticsStore.consume(audioFile.absolutePath)
                 segmentRepository.markTranscribed(
                     id = segment.id,
-                    text = TraditionalChinese.convert(TranscriptionFormatter.combineText(utterances)),
+                    text = EngineeringTermNormalizer.normalize(
+                        TraditionalChinese.convert(TranscriptionFormatter.combineText(utterances))
+                    ),
                     speakerLabel = TranscriptionFormatter.primarySpeakerLabel(utterances),
                     asrEngine = diagnostic?.engine,
                     asrElapsedMs = diagnostic?.elapsedMs,
@@ -49,13 +52,23 @@ class UploadProcessor @Inject constructor(
                     append(direct)
                 }
                 Log.w(TAG, "ASR segment failed id=${segment.id} status=${error.javaClass.simpleName}: ${error.message}", error)
-                segmentRepository.markFailed(
-                    id = segment.id,
-                    asrEngine = diagnostic?.engine ?: "ASR 未完成",
-                    asrElapsedMs = diagnostic?.elapsedMs,
-                    asrFallbackReason = TraditionalChinese.convert(reason),
-                )
-                failed += 1
+                if (error is NoSpeechDetectedException) {
+                    segmentRepository.markNoSpeech(
+                        id = segment.id,
+                        asrEngine = diagnostic?.engine ?: "Google ML Kit（本機）",
+                        asrElapsedMs = diagnostic?.elapsedMs,
+                        asrFallbackReason = TraditionalChinese.convert(reason),
+                    )
+                    completed += 1
+                } else {
+                    segmentRepository.markFailed(
+                        id = segment.id,
+                        asrEngine = diagnostic?.engine ?: "ASR 未完成",
+                        asrElapsedMs = diagnostic?.elapsedMs,
+                        asrFallbackReason = TraditionalChinese.convert(reason),
+                    )
+                    failed += 1
+                }
             }
         }
 

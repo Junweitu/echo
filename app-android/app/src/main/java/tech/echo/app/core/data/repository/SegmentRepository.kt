@@ -36,6 +36,13 @@ class SegmentRepository @Inject constructor(
         asrFallbackReason: String?,
     ) = dao.markFailed(id, asrEngine, asrElapsedMs, asrFallbackReason)
 
+    suspend fun markNoSpeech(
+        id: String,
+        asrEngine: String?,
+        asrElapsedMs: Long?,
+        asrFallbackReason: String?,
+    ) = dao.markNoSpeech(id, asrEngine, asrElapsedMs, asrFallbackReason)
+
     suspend fun markTranscribed(
         id: String,
         text: String,
