@@ -25,7 +25,7 @@ class OpusArchiveEncoderDeviceTest {
             }
             writer.close()
             OpusArchiveEncoder.encodeAndVerify(wav, ogg)
-            assertTrue(ogg.length() in 1 until wav.length())
+            assertTrue(ogg.length() in 1L until wav.length())
             assertTrue(wav.isFile)
         } finally {
             wav.delete()

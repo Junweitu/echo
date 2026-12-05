@@ -21,7 +21,7 @@ class AudioArchive @Inject constructor(
 ) {
     private val mutex = Mutex()
 
-    suspend fun compressDone(id: String, original: File) = mutex.withLock {
+    suspend fun compressDone(id: String, original: File): Unit = mutex.withLock {
         withContext(Dispatchers.IO) {
             if (Build.VERSION.SDK_INT < 29 ||
                 !original.extension.equals("wav", ignoreCase = true) ||
@@ -33,7 +33,7 @@ class AudioArchive @Inject constructor(
             val candidate = File.createTempFile(original.nameWithoutExtension + "-", ".ogg", original.parentFile)
             try {
                 OpusArchiveEncoder.encodeAndVerify(original, candidate) { context.ensureActive() }
-                require(candidate.length() in 1 until original.length()) { "Archive not smaller than WAV" }
+                require(candidate.length() in 1L until original.length()) { "Archive not smaller than WAV" }
                 context.ensureActive()
             } catch (error: Throwable) {
                 candidate.delete()

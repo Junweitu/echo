@@ -13,7 +13,7 @@ internal object SafeAudioReplacement {
     ): Boolean {
         require(original.canonicalFile != verifiedArchive.canonicalFile)
         require(original.isFile && verifiedArchive.isFile)
-        require(verifiedArchive.length() in 1 until original.length())
+        require(verifiedArchive.length() in 1L until original.length())
         if (updatePath() != 1) {
             // No matching row changed; this candidate is unique to the current attempt.
             verifiedArchive.delete()

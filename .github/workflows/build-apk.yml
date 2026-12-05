@@ -123,7 +123,7 @@ jobs:
         env:
           ECHO_KEYSTORE_PATH: ${{ runner.temp }}/echo-signing/echo-signing.jks
           ECHO_KEYSTORE_PASSWORD: ${{ secrets.ECHO_KEYSTORE_PASSWORD }}
-        run: ./gradlew --no-daemon :app:assembleDebug --console=plain --stacktrace --info
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest --console=plain --stacktrace --info
 
       - name: Verify stable signing certificate
         run: |
