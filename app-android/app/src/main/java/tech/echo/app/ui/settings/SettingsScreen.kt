@@ -71,11 +71,11 @@ fun SettingsScreen(
         ) {
             SectionTitle("本機語音辨識")
             Text(
-                "Echo 現在使用 Zipformer CTC INT8 中文模型在手機本機完成語音轉文字。錄音不會送到語音辨識雲端、不需要火山引擎或其他 ASR API Key，也不按錄音時數收費。",
+                "Echo 已針對 HyperOS 改用 Google ML Kit 裝置端繁體中文辨識。會優先使用 Advanced 高品質模型；若裝置不支援，就自動退回 Basic 本機模型。第一次可能需要下載模型，之後語音辨識不需要火山引擎或其他 ASR API Key，也不按錄音時數收費。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            ConnectionTestButton("測試 Zipformer CTC 本機中文辨識", asrTest, viewModel::testAsr)
+            ConnectionTestButton("測試 HyperOS 本機繁體中文辨識", asrTest, viewModel::testAsr)
 
             SectionTitle("DeepSeek · 每日整理")
             ConfigField("Base URL", form.deepSeekBaseUrl, { viewModel.update { cfg -> cfg.copy(deepSeekBaseUrl = it) } })
@@ -91,7 +91,7 @@ fun SettingsScreen(
             }
 
             Text(
-                "隱私說明：Zipformer CTC 語音辨識完全在手機本機執行。只有在你啟用每日整理時，Echo 才會把已經轉成文字的內容送到你設定的 DeepSeek 服務進行整理。",
+                "隱私說明：語音片段交給 Google ML Kit 的裝置端模型辨識；Echo 不把錄音送到付費 ASR 雲端。只有每日整理時，才會把已轉成文字的內容送到你設定的 DeepSeek 服務。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = EchoSpacing.sectionGap),
