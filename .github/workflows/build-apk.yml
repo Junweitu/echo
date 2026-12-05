@@ -99,8 +99,11 @@ jobs:
               if value not in service:
                   raise SystemExit(f'Missing HyperOS runtime source: {value}')
 
-          if 'MlKitOnDeviceAsrClient' not in module:
-              raise SystemExit('UploadModule is not bound to MlKitOnDeviceAsrClient')
+          if 'HybridAsrClient' not in module:
+              raise SystemExit('UploadModule is not bound to HybridAsrClient')
+          system_asr = Path('app-android/app/src/main/java/tech/echo/app/core/upload/SystemSpeechAsrClient.kt').read_text(encoding='utf-8')
+          if 'EXTRA_AUDIO_SOURCE' not in system_asr or 'FORMATTING_OPTIMIZE_QUALITY' not in system_asr:
+              raise SystemExit('High-accuracy system speech audio injection is missing')
           if 'genai-speech-recognition:1.0.0-alpha2' not in build:
               raise SystemExit('ML Kit Speech Recognition alpha2 dependency missing')
           if 'sherpa-onnx' in build:
@@ -138,7 +141,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: echo-hyperos-mlkit-ondevice-zhTW-debug-apk
+          name: echo-0.7.1-hyperos-hybrid-zhTW-apk
           path: app-android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
