@@ -43,6 +43,17 @@ interface SegmentDao {
     suspend fun updateStatus(id: String, status: String)
 
     @Query(
+        "UPDATE segment SET asrEngine = :asrEngine, asrElapsedMs = :asrElapsedMs, " +
+            "asrFallbackReason = :asrFallbackReason, status = 'FAILED' WHERE id = :id"
+    )
+    suspend fun markFailed(
+        id: String,
+        asrEngine: String?,
+        asrElapsedMs: Long?,
+        asrFallbackReason: String?,
+    )
+
+    @Query(
         "UPDATE segment SET transcriptText = :text, speakerLabel = :speakerLabel, " +
             "asrEngine = :asrEngine, asrElapsedMs = :asrElapsedMs, asrFallbackReason = :asrFallbackReason, " +
             "status = 'DONE' WHERE id = :id"

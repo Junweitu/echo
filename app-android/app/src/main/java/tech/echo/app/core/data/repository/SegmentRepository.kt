@@ -29,6 +29,13 @@ class SegmentRepository @Inject constructor(
 
     suspend fun updateStatus(id: String, status: String) = dao.updateStatus(id, status)
 
+    suspend fun markFailed(
+        id: String,
+        asrEngine: String?,
+        asrElapsedMs: Long?,
+        asrFallbackReason: String?,
+    ) = dao.markFailed(id, asrEngine, asrElapsedMs, asrFallbackReason)
+
     suspend fun markTranscribed(
         id: String,
         text: String,

@@ -40,10 +40,21 @@ class UploadProcessor @Inject constructor(
                     asrFallbackReason = diagnostic?.fallbackReason?.let(TraditionalChinese::convert),
                 )
                 completed += 1
-            }.onFailure {
-                diagnosticsStore.consume(audioFile.absolutePath)
-                Log.w(TAG, "ASR segment failed id=${segment.id} status=${it.javaClass.simpleName}: ${it.message}", it)
-                segmentRepository.updateStatus(segment.id, SegmentStatus.FAILED.name)
+            }.onFailure { error ->
+                val diagnostic = diagnosticsStore.consume(audioFile.absolutePath)
+                val reason = buildString {
+                    diagnostic?.fallbackReason?.takeIf { it.isNotBlank() }?.let { append(it) }
+                    val direct = "${error.javaClass.simpleName}: ${error.message ?: "未知錯誤"}"
+                    if (isNotEmpty()) append("；最終失敗：")
+                    append(direct)
+                }
+                Log.w(TAG, "ASR segment failed id=${segment.id} status=${error.javaClass.simpleName}: ${error.message}", error)
+                segmentRepository.markFailed(
+                    id = segment.id,
+                    asrEngine = diagnostic?.engine ?: "ASR 未完成",
+                    asrElapsedMs = diagnostic?.elapsedMs,
+                    asrFallbackReason = TraditionalChinese.convert(reason),
+                )
                 failed += 1
             }
         }

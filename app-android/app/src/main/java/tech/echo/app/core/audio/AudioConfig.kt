@@ -24,8 +24,8 @@ object AudioConfig {
     /** 連續約 200ms 明顯人聲才啟動片段，避免碰撞聲誤觸發。 */
     const val SPEECH_START_FRAMES = 2
 
-    /** 約 900ms 靜音結束一段，保留自然停頓又避免片段過碎。 */
-    const val SILENCE_END_FRAMES = 9
+    /** 約 2 秒靜音才結束一段，保留自然停頓與短縮寫的上下文，亦減少 ASR 喚醒次數。 */
+    const val SILENCE_END_FRAMES = 20
 
     // —— 環形預錄緩衝 ——
     /** 觸發前保留 1.5 秒，補回 VAD 判定前的句首。 */

@@ -37,21 +37,41 @@ class HybridAsrClient @Inject constructor(
                 "system high-accuracy ASR unavailable; falling back to ML Kit: $systemReason",
             )
 
-            val result = onDevice.transcribe(audioFile)
-            val localDiagnostic = diagnosticsStore.consume(audioFile.absolutePath)
-            val reasons = buildList {
-                add("系統高準確率辨識失敗：$systemReason")
-                localDiagnostic?.fallbackReason?.takeIf { it.isNotBlank() }?.let { add(it) }
+            try {
+                val result = onDevice.transcribe(audioFile)
+                val localDiagnostic = diagnosticsStore.consume(audioFile.absolutePath)
+                val reasons = buildList {
+                    add("系統高準確率辨識失敗：$systemReason")
+                    localDiagnostic?.fallbackReason?.takeIf { it.isNotBlank() }?.let { add(it) }
+                }
+                diagnosticsStore.record(
+                    audioFile.absolutePath,
+                    AsrDiagnostic(
+                        engine = localDiagnostic?.engine ?: "Google ML Kit（本機）",
+                        elapsedMs = System.currentTimeMillis() - startedAt,
+                        fallbackReason = reasons.joinToString("；"),
+                    ),
+                )
+                result
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (localError: Throwable) {
+                val localDiagnostic = diagnosticsStore.consume(audioFile.absolutePath)
+                val reasons = buildList {
+                    add("系統高準確率辨識失敗：$systemReason")
+                    localDiagnostic?.fallbackReason?.takeIf { it.isNotBlank() }?.let { add(it) }
+                    add("本機辨識最終失敗：${localError.javaClass.simpleName}: ${localError.message ?: "未知錯誤"}")
+                }
+                diagnosticsStore.record(
+                    audioFile.absolutePath,
+                    AsrDiagnostic(
+                        engine = localDiagnostic?.engine ?: "Google ML Kit（本機）",
+                        elapsedMs = System.currentTimeMillis() - startedAt,
+                        fallbackReason = reasons.joinToString("；"),
+                    ),
+                )
+                throw localError
             }
-            diagnosticsStore.record(
-                audioFile.absolutePath,
-                AsrDiagnostic(
-                    engine = localDiagnostic?.engine ?: "Google ML Kit（本機）",
-                    elapsedMs = System.currentTimeMillis() - startedAt,
-                    fallbackReason = reasons.joinToString("；"),
-                ),
-            )
-            result
         }
     }
 

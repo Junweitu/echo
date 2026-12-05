@@ -19,8 +19,8 @@ android {
         applicationId = "tech.echo.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 19
-        versionName = "0.7.2-hyperos-queue-fix-zhTW"
+        versionCode = 20
+        versionName = "0.7.3-hyperos-context-diagnostics-zhTW"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
