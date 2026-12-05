@@ -1,6 +1,7 @@
 package tech.echo.app.core.summary
 
 import tech.echo.app.core.data.db.SegmentEntity
+import tech.echo.app.core.text.EngineeringTermNormalizer
 import tech.echo.app.core.text.TraditionalChinese
 import tech.echo.app.core.time.EchoDateFormatter
 import java.time.ZoneId
@@ -18,7 +19,9 @@ object SummaryPromptBuilder {
             val speaker = segment.speakerLabel?.takeIf { it.isNotBlank() }
                 ?.let { "說話者 $it" }
                 ?: "未知說話者"
-            val text = TraditionalChinese.convert(segment.transcriptText.orEmpty())
+            val text = EngineeringTermNormalizer.normalize(
+                TraditionalChinese.convert(segment.transcriptText.orEmpty())
+            )
                 .replace('\n', ' ')
                 .trim()
             "[$time] $speaker：$text"

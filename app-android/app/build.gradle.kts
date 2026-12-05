@@ -19,8 +19,8 @@ android {
         applicationId = "tech.echo.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 21
-        versionName = "0.7.4-hyperos-smart-fallback-zhTW"
+        versionCode = 22
+        versionName = "0.7.5-hyperos-domain-basic-zhTW"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

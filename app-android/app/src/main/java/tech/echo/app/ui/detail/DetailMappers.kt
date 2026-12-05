@@ -8,6 +8,7 @@ import tech.echo.app.core.model.DailySummary
 import tech.echo.app.core.model.SummaryStatus
 import tech.echo.app.core.model.TimelineEntry
 import tech.echo.app.core.model.TranscriptSegment
+import tech.echo.app.core.text.EngineeringTermNormalizer
 import tech.echo.app.core.text.TraditionalChinese
 import tech.echo.app.core.time.EchoDateFormatter
 import java.time.Clock
@@ -47,6 +48,7 @@ object DetailMappers {
             val transcript = segment.transcriptText
                 ?.takeIf { it.isNotBlank() }
                 ?.let(TraditionalChinese::convert)
+                ?.let(EngineeringTermNormalizer::normalize)
                 ?: segment.transcriptFallback()
             TranscriptSegment(
                 id = segment.id,
