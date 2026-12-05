@@ -25,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -41,12 +42,12 @@ import javax.inject.Inject
 /**
  * 錄音前台服務。
  *
- * captureJob 持續讀取麥克風、VAD 切段並寫入 Room。
- * 每當片段入庫後，直接在 serviceScope 啟動本機 ASR drain；Mutex 保證同一時間
- * 只有一條 Zipformer 處理管線，不阻塞錄音 coroutine，也不依賴 WorkManager。
+ * captureJob 持續以 16 kHz 低成本讀取麥克風，用 AdaptiveEnergyVadDetector 切出人聲片段。
+ * 全天待命不再執行 Silero/Zipformer 神經網路。
  *
- * 舊 Channel queue 暫時保留作為相容性程式碼，但 0.6.3 的實際喚醒路徑
- * 由 wakeLocalAsr() 直接進入 UploadProcessor。
+ * 片段入庫後只送一個 conflated wakeup；ASR queue 會先等待一小段時間再批次處理，
+ * 把連續對話的多個片段集中送給 Google ML Kit 裝置端辨識，避免每句話都重新喚醒模型。
+ * 錄音 coroutine 與 ASR coroutine 分離，辨識不阻塞下一段收音。
  */
 @AndroidEntryPoint
 class RecordingService : Service() {
@@ -61,9 +62,7 @@ class RecordingService : Service() {
     private var asrQueueJob: Job? = null
     private val asrDrainMutex = Mutex()
 
-    /**
-     * 舊版 Channel queue 暫留，避免一次同時改動過多；0.6.3 不再靠它觸發 ASR。
-     */
+    /** 多個短片段只保留一個待處理訊號，避免 ASR 被頻繁喚醒。 */
     private val asrWakeups = Channel<Unit>(Channel.CONFLATED)
 
     private val audioCapture = AudioCapture()
@@ -98,70 +97,47 @@ class RecordingService : Service() {
     }
 
     /**
-     * 舊版 Channel consumer 暫時保留但不再由 wakeLocalAsr() 投遞 signal。
-     * 這樣可以把 0.6.3 的變更聚焦在單一、可驗證的直接 drain 路徑。
+     * 低耗電批次轉寫 queue。
+     *
+     * 第一個片段出現後稍等 12 秒，讓同一段對話中的短片段累積起來；
+     * 然後一次把待處理資料 drain 完。Channel.CONFLATED 會把等待期間的多次
+     * wakeup 合併，不會為每一句話建立一個昂貴的 ASR 工作。
      */
     private fun startLocalAsrQueue() {
         if (asrQueueJob?.isActive == true) return
 
         asrQueueJob = serviceScope.launch {
             for (ignored in asrWakeups) {
-                var rounds = 0
-                while (rounds < MAX_ASR_DRAIN_ROUNDS) {
-                    rounds += 1
-                    val result = try {
-                        uploadProcessor.processPending()
-                    } catch (error: Throwable) {
-                        Log.w(TAG, "legacy local ASR queue failed", error)
-                        break
+                delay(ASR_BATCH_DELAY_MS)
+                asrDrainMutex.withLock {
+                    var rounds = 0
+                    while (rounds < MAX_ASR_DRAIN_ROUNDS) {
+                        rounds += 1
+                        val result = try {
+                            uploadProcessor.processPending()
+                        } catch (error: Throwable) {
+                            Log.w(TAG, "batched local ASR failed", error)
+                            break
+                        }
+
+                        Log.i(
+                            TAG,
+                            "batched local ASR round=$rounds total=${result.total} " +
+                                "completed=${result.completed} failed=${result.failed}",
+                        )
+
+                        if (result.total == 0) break
+                        if (result.completed == 0) break
                     }
-
-                    Log.i(
-                        TAG,
-                        "legacy local ASR round=$rounds total=${result.total} " +
-                            "completed=${result.completed} failed=${result.failed}",
-                    )
-
-                    if (result.total == 0) break
-                    if (result.completed == 0) break
                 }
             }
         }
     }
 
-    /**
-     * 直接啟動 ASR drain，不再只丟一個 Channel signal。
-     *
-     * 每次錄音片段入庫都會 launch 一個很輕量的工作；Mutex 讓真正的
-     * UploadProcessor 串行執行。若前一輪已順手清空新片段，後面的工作只會
-     * 查到 total=0 後立即結束，因此不會重複轉寫同一段。
-     */
+    /** 只投遞輕量 wakeup；真正模型辨識由單一 queue 批次執行。 */
     private fun wakeLocalAsr(reason: String) {
-        Log.i(TAG, "request direct local ASR drain reason=$reason")
-        serviceScope.launch {
-            asrDrainMutex.withLock {
-                var rounds = 0
-                while (rounds < MAX_ASR_DRAIN_ROUNDS) {
-                    rounds += 1
-                    val result = try {
-                        uploadProcessor.processPending()
-                    } catch (error: Throwable) {
-                        Log.w(TAG, "direct local ASR drain failed reason=$reason", error)
-                        break
-                    }
-
-                    Log.i(
-                        TAG,
-                        "direct local ASR drain reason=$reason round=$rounds " +
-                            "total=${result.total} completed=${result.completed} failed=${result.failed}",
-                    )
-
-                    if (result.total == 0) break
-                    // 若這一輪完全沒有成功項目，避免永久失敗資料形成 busy loop。
-                    if (result.completed == 0) break
-                }
-            }
-        }
+        Log.i(TAG, "queue local ASR reason=$reason")
+        asrWakeups.trySend(Unit)
     }
 
     /** 啟動前台 + 麥克風採集循環。 */
@@ -181,22 +157,15 @@ class RecordingService : Service() {
 
         // Echo 只是麥克風記錄器，不申請 VOICE_COMMUNICATION Audio Focus。
         // 真正的電話/VoIP App 由 Android 的音訊輸入優先權機制處理。
-        val detector = vad ?: runCatching {
-            SileroVadDetector(applicationContext)
-        }
-            .getOrElse {
-                Log.w(TAG, "startRecording vad init failed", it)
-                stateHolder.update(RecordingStatus.PAUSED)
-                updateNotification(RecordingStatus.PAUSED)
-                return
-            }.also { vad = it }
+        // 全天待命只做 RMS/底噪自適應，不跑神經網路 VAD。
+        val detector = vad ?: AdaptiveEnergyVadDetector().also { vad = it }
 
         val engine = RecordingEngine(
             audioDir = File(filesDir, "audio"),
             vad = detector,
             onSegmentRecorded = { segment ->
                 repository.insertSegment(segment)
-                // 片段一入庫就直接啟動 Zipformer drain，不等待 WorkManager/Channel。
+                // 只喚醒 conflated queue；同一段對話會合併成批次轉寫。
                 wakeLocalAsr("segment_recorded:${segment.id}")
             },
             onStatus = { status ->
@@ -369,6 +338,7 @@ class RecordingService : Service() {
         private const val NOTIF_ID = 1001
         private const val TAG = "EchoRecordingService"
         private const val MAX_ASR_DRAIN_ROUNDS = 50
+        private const val ASR_BATCH_DELAY_MS = 12_000L
         private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
         private const val EXTRA_SHORT_CRITICAL_TEXT = "android.shortCriticalText"
         private const val PROGRESS_MAX = 100
