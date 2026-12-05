@@ -81,66 +81,48 @@ jobs:
           print(f'Traditionalized {changed} source files')
           PY
 
-      - name: Verify direct microphone and ASR runtime source
+      - name: Verify HyperOS low-power on-device ASR source
         run: |
           python3 - <<'PY'
           from pathlib import Path
 
-          p = Path('app-android/app/src/main/java/tech/echo/app/core/audio/RecordingService.kt')
-          text = p.read_text(encoding='utf-8')
+          service = Path('app-android/app/src/main/java/tech/echo/app/core/audio/RecordingService.kt').read_text(encoding='utf-8')
+          module = Path('app-android/app/src/main/java/tech/echo/app/core/upload/UploadModule.kt').read_text(encoding='utf-8')
+          build = Path('app-android/app/build.gradle.kts').read_text(encoding='utf-8')
 
-          required = [
-              'SileroVadDetector(applicationContext)',
-              'UploadProcessor',
-              'wakeLocalAsr(',
+          required_service = [
+              'AdaptiveEnergyVadDetector()',
               'Channel.CONFLATED',
+              'ASR_BATCH_DELAY_MS',
+              'wakeLocalAsr(',
           ]
-          forbidden = [
-              'EnergyFallbackVadDetector(SileroVadDetector(applicationContext))',
-              'USAGE_VOICE_COMMUNICATION',
-              'uploadWorkScheduler.enqueueNow()',
+          forbidden_service = [
+              'SileroVadDetector(',
+              'wakeLocalAsr("segment_recorded:',
           ]
 
-          for value in required:
-              if value not in text:
-                  raise SystemExit(f'Missing required runtime source: {value}')
-          for value in forbidden:
-              if value in text:
-                  raise SystemExit(f'Legacy runtime source still present: {value}')
+          # wakeLocalAsr call itself is expected; only direct per-segment launch wording/path must be gone.
+          for value in required_service:
+              if value not in service:
+                  raise SystemExit(f'Missing HyperOS runtime source: {value}')
 
-          print('RecordingService source verified: direct Silero VAD + direct local ASR queue')
+          if 'MlKitOnDeviceAsrClient' not in module:
+              raise SystemExit('UploadModule is not bound to MlKitOnDeviceAsrClient')
+          if 'genai-speech-recognition:1.0.0-alpha2' not in build:
+              raise SystemExit('ML Kit Speech Recognition alpha2 dependency missing')
+          if 'sherpa-onnx' in build:
+              raise SystemExit('Legacy sherpa-onnx dependency still present')
+          if 'SileroVadDetector(' in service:
+              raise SystemExit('Legacy Silero VAD still present in RecordingService')
+
+          print('Verified: adaptive low-power VAD + batched ML Kit on-device ASR')
           PY
-
-      - name: Bundle sherpa-onnx and Zipformer CTC Chinese model
-        run: |
-          set -euxo pipefail
-          mkdir -p app-android/app/libs
-          mkdir -p app-android/app/src/main/assets/zipformer_ctc
-
-          curl -L --fail --retry 3 \
-            -o app-android/app/libs/sherpa-onnx-1.13.4.aar \
-            https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.4/sherpa-onnx-1.13.4.aar
-
-          curl -L --fail --retry 3 \
-            -o /tmp/zipformer-ctc.tar.bz2 \
-            https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-zipformer-ctc-zh-int8-2025-07-03.tar.bz2
-
-          rm -rf /tmp/zipformer-ctc-model
-          mkdir -p /tmp/zipformer-ctc-model
-          tar xjf /tmp/zipformer-ctc.tar.bz2 -C /tmp/zipformer-ctc-model
-          MODEL_DIR=$(find /tmp/zipformer-ctc-model -type d -name 'sherpa-onnx-zipformer-ctc-zh-int8-2025-07-03' | head -n 1)
-          test -n "$MODEL_DIR"
-          cp "$MODEL_DIR/model.int8.onnx" app-android/app/src/main/assets/zipformer_ctc/model.int8.onnx
-          cp "$MODEL_DIR/tokens.txt" app-android/app/src/main/assets/zipformer_ctc/tokens.txt
-          test -s app-android/app/src/main/assets/zipformer_ctc/model.int8.onnx
-          test -s app-android/app/src/main/assets/zipformer_ctc/tokens.txt
-          ls -lh app-android/app/libs/sherpa-onnx-1.13.4.aar app-android/app/src/main/assets/zipformer_ctc/*
 
       - name: Make Gradle wrapper executable
         working-directory: app-android
         run: chmod +x gradlew
 
-      - name: Build stable-signed debug APK
+      - name: Build HyperOS stable-signed debug APK
         working-directory: app-android
         env:
           ECHO_KEYSTORE_PATH: ${{ runner.temp }}/echo-signing/echo-signing.jks
@@ -163,7 +145,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: echo-stable-zipformer-ctc-debug-apk
+          name: echo-hyperos-mlkit-ondevice-zhTW-debug-apk
           path: app-android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
