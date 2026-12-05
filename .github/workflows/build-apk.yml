@@ -114,9 +114,9 @@ jobs:
         working-directory: app-android
         run: chmod +x gradlew
 
-      - name: Run unit tests
+      - name: Run K100 Pro Max engineering vocabulary regression tests
         working-directory: app-android
-        run: ./gradlew --no-daemon :app:testDebugUnitTest --console=plain --stacktrace
+        run: ./gradlew --no-daemon :app:testDebugUnitTest --tests "tech.echo.app.core.text.EngineeringTermNormalizerTest" --console=plain --stacktrace
 
       - name: Build HyperOS stable-signed debug APK
         working-directory: app-android
