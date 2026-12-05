@@ -19,8 +19,8 @@ android {
         applicationId = "tech.echo.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "0.6.4-zipformer-mutex-drain-direct-summary-zhTW"
+        versionCode = 17
+        versionName = "0.7.0-hyperos-mlkit-ondevice-zhTW"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -92,10 +92,11 @@ dependencies {
     ksp(libs.hilt.compiler)
     implementation(libs.androidx.hilt.navigation.compose)
 
-    // 本機離線 ASR 與 VAD：sherpa-onnx + Zipformer CTC 中文模型 + Silero VAD。
-    implementation(files("libs/sherpa-onnx-1.13.4.aar"))
+    // Google ML Kit 裝置端語音辨識：優先 Advanced（若裝置/AICore 支援），
+    // 否則自動退回 Basic。兩者都在手機本機辨識，不按錄音時數計費。
+    implementation("com.google.mlkit:genai-speech-recognition:1.0.0-alpha2")
 
-    // 網路只用於 DeepSeek LLM；語音辨識本身完全離線。
+    // 網路只用於首次下載本機語音模型與 DeepSeek LLM；日常 ASR 不上傳錄音。
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging)
     implementation(libs.kotlinx.serialization.json)
