@@ -22,7 +22,6 @@ import dagger.hilt.android.AndroidEntryPoint
 import tech.echo.app.core.audio.RecordingAutostartPolicy
 import tech.echo.app.core.audio.RecordingService
 import tech.echo.app.core.summary.SummaryWorkScheduler
-import tech.echo.app.core.upload.UploadWorkScheduler
 import tech.echo.app.ui.nav.EchoNavHost
 import tech.echo.app.ui.onboarding.OnboardingScreen
 import tech.echo.app.ui.theme.EchoTheme
@@ -32,13 +31,9 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
     @Inject
     lateinit var summaryWorkScheduler: SummaryWorkScheduler
-    @Inject
-    lateinit var uploadWorkScheduler: UploadWorkScheduler
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         summaryWorkScheduler.scheduleDaily()
-        uploadWorkScheduler.enqueueNow()
         enableEdgeToEdge()
         setContent {
             EchoTheme {
