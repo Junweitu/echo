@@ -42,19 +42,19 @@ class SettingsConnectionTester internal constructor(
                 if (utterances.isNotEmpty()) {
                     ConnectionTestResult(
                         true,
-                        "Google 本機繁體中文辨識正常：${TraditionalChinese.convert(utterances.first().text.take(60))}",
+                        "HyperOS 高準確率繁體中文辨識正常：${TraditionalChinese.convert(utterances.first().text.take(60))}",
                     )
                 } else {
                     ConnectionTestResult(
                         true,
-                        "Google 本機語音模型已可使用（內建測試音訊沒有辨識到文字）",
+                        "語音辨識服務可使用（內建測試音訊沒有辨識到文字）",
                     )
                 }
             },
             onFailure = {
                 ConnectionTestResult(
                     false,
-                    it.readableMessage("Google 本機繁體中文語音辨識失敗"),
+                    it.readableMessage("HyperOS 高準確率繁體中文語音辨識失敗"),
                 )
             },
         )
