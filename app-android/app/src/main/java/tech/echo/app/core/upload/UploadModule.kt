@@ -10,5 +10,5 @@ import dagger.hilt.components.SingletonComponent
 abstract class UploadModule {
 
     @Binds
-    abstract fun bindAsrClient(client: LocalZipformerAsrClient): AsrClient
+    abstract fun bindAsrClient(client: MlKitOnDeviceAsrClient): AsrClient
 }
