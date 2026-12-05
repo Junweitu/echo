@@ -19,8 +19,8 @@ android {
         applicationId = "tech.echo.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 25
-        versionName = "0.7.8-hyperos-context-normalization-zhTW"
+        versionCode = 26
+        versionName = "0.7.9-hyperos-context-normalization-zhTW"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

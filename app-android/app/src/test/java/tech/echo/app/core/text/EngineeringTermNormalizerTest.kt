@@ -90,4 +90,26 @@ class EngineeringTermNormalizerTest {
         val once = EngineeringTermNormalizer.normalize("NVR無法連線到IP設影機，確認DHCP Dms和vn的設定")
         assertEquals(once, EngineeringTermNormalizer.normalize(once))
     }
+
+    @Test
+    fun correctsObservedPoeAndDnsButNeverInventsMissingVlan() {
+        val source = "檢查po一交換器和RJ45網路接頭確認DHCP dna的設定是否正確，在測試unv和RTSP的連線功能"
+        val expected = "檢查PoE交換器和RJ45網路接頭確認DHCP、DNS的設定是否正確，在測試unv和RTSP的連線功能"
+        assertEquals(expected, EngineeringTermNormalizer.normalize(source))
+        assertEquals(expected, EngineeringTermNormalizer.normalize(expected))
+    }
+
+    @Test
+    fun preservesUnrelatedDnaAndPoText() {
+        for (source in listOf(
+            "DNA檢測報告",
+            "確認DHCP和DNA資料庫",
+            "確認DHCP DNA的分析結果",
+            "po一張照片",
+            "xpo一交換器",
+            "UNV和RTSP的連線功能",
+        )) {
+            assertEquals(source, EngineeringTermNormalizer.normalize(source))
+        }
+    }
 }

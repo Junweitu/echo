@@ -49,6 +49,19 @@ object EngineeringTermNormalizer {
             "Wi-Fi",
         )
 
+        // K100 實機：PoE 被辨識為 po一，只在交換設備語境修正。
+        text = text.replace(
+            Regex("""(?i)(?<![A-Za-z0-9])p\s*o\s*一(?=\s*交換(?:器|機))"""),
+            "PoE",
+        )
+
+        // DHCP 後的 dna 為實機觀察到的近音錯誤；只在設定語境修正。
+        // 若原稿漏掉 VLAN 等整個詞彙，不憑固定稿件補入。
+        text = text.replace(
+            Regex("""(?i)(?<![A-Za-z0-9])(DHCP)\s*[、，,]?\s*dna(?![A-Za-z0-9])(?=\s*的?設定(?:是否|正確|有誤))"""),
+            "$1、DNS",
+        )
+
         // 只在網路配置的明確語境中校正近音縮寫，不全域替換 DMS / VN。
         text = text.replace(
             Regex("""(?i)(?<![A-Za-z0-9])(DHCP)\s*[、，,]?\s*dms(?![A-Za-z0-9])(?=\s*(?:和|及|與|、)\s*(?:VLAN|vn)\s*的?設定)"""),
