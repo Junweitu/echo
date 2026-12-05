@@ -60,6 +60,7 @@ class RecordingService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var captureJob: Job? = null
     private var asrQueueJob: Job? = null
+    private var failedRetryJob: Job? = null
     private val asrDrainMutex = Mutex()
 
     /** 多個短片段只保留一個待處理訊號，避免 ASR 被頻繁喚醒。 */
@@ -76,9 +77,14 @@ class RecordingService : Service() {
         // 舊 WorkManager ASR 工作先取消，避免和直接本機 ASR 競爭。
         uploadWorkScheduler.cancelScheduledAsrWork()
         startLocalAsrQueue()
-        // App 更新、程序重啟或服務被系統重建時，主動撿回舊的
-        // RECORDED / UPLOADING / TRANSCRIBING / FAILED 資料。
-        wakeLocalAsr("service_start")
+        // App 更新、程序重啟或服務被系統重建時，先把上次中斷的狀態回收成 RECORDED，
+        // 再啟動佇列。避免畫面永久停在「正在轉寫」。
+        serviceScope.launch {
+            val inFlight = repository.resetInFlightToRecorded()
+            val failed = repository.resetFailedToRecorded()
+            Log.i(TAG, "ASR recovery on service start inFlight=$inFlight failed=$failed")
+            wakeLocalAsr("service_start_recovered")
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -126,6 +132,7 @@ class RecordingService : Service() {
                                 "completed=${result.completed} failed=${result.failed}",
                         )
 
+                        if (result.failed > 0) scheduleFailedRetry()
                         if (result.total == 0) break
                         if (result.completed == 0) break
                     }
@@ -138,6 +145,22 @@ class RecordingService : Service() {
     private fun wakeLocalAsr(reason: String) {
         Log.i(TAG, "queue local ASR reason=$reason")
         asrWakeups.trySend(Unit)
+    }
+
+    /**
+     * 失敗片段不在即時佇列裡原地無限重試；延後一段時間再一次性回收。
+     * 這樣壞片段不會阻塞後續對話，也不會造成模型反覆喚醒耗電。
+     */
+    private fun scheduleFailedRetry() {
+        if (failedRetryJob?.isActive == true) return
+        failedRetryJob = serviceScope.launch {
+            delay(FAILED_RETRY_DELAY_MS)
+            val reset = repository.resetFailedToRecorded()
+            if (reset > 0) {
+                Log.i(TAG, "retrying failed ASR segments count=$reset")
+                wakeLocalAsr("failed_retry:$reset")
+            }
+        }
     }
 
     /** 啟動前台 + 麥克風採集循環。 */
@@ -338,7 +361,8 @@ class RecordingService : Service() {
         private const val NOTIF_ID = 1001
         private const val TAG = "EchoRecordingService"
         private const val MAX_ASR_DRAIN_ROUNDS = 50
-        private const val ASR_BATCH_DELAY_MS = 12_000L
+        private const val ASR_BATCH_DELAY_MS = 6_000L
+        private const val FAILED_RETRY_DELAY_MS = 10 * 60_000L
         private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
         private const val EXTRA_SHORT_CRITICAL_TEXT = "android.shortCriticalText"
         private const val PROGRESS_MAX = 100

@@ -6,6 +6,7 @@ import tech.echo.app.core.data.repository.SegmentRepository
 import tech.echo.app.core.text.TraditionalChinese
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -23,8 +24,11 @@ class UploadProcessor @Inject constructor(
         pending.forEach { segment ->
             val audioFile = File(segment.audioPath)
             runCatching {
-                segmentRepository.updateStatus(segment.id, SegmentStatus.UPLOADING.name)
-                val utterances = asrClient.transcribe(audioFile)
+                segmentRepository.updateStatus(segment.id, SegmentStatus.TRANSCRIBING.name)
+                val timeoutMs = segmentTimeoutMs(segment.durationMs)
+                val utterances = withTimeout(timeoutMs) {
+                    asrClient.transcribe(audioFile)
+                }
                 if (utterances.isEmpty()) throw IOException("ASR 回傳空白轉寫")
                 val diagnostic = diagnosticsStore.consume(audioFile.absolutePath)
                 segmentRepository.markTranscribed(
@@ -51,9 +55,16 @@ class UploadProcessor @Inject constructor(
         )
     }
 
+    private fun segmentTimeoutMs(durationMs: Long): Long =
+        maxOf(MIN_ASR_TIMEOUT_MS, durationMs * 2L + ASR_TIMEOUT_OVERHEAD_MS)
+            .coerceAtMost(MAX_ASR_TIMEOUT_MS)
+
     companion object {
         private const val TAG = "EchoUploadProcessor"
         const val DEFAULT_LIMIT = 10
+        private const val MIN_ASR_TIMEOUT_MS = 60_000L
+        private const val ASR_TIMEOUT_OVERHEAD_MS = 30_000L
+        private const val MAX_ASR_TIMEOUT_MS = 120_000L
     }
 }
 

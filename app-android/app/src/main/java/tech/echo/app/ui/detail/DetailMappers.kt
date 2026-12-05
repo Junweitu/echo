@@ -87,7 +87,7 @@ object DetailMappers {
             if (seconds != null) append(" · ${seconds} 秒")
             append('］')
             asrFallbackReason?.takeIf { it.isNotBlank() }?.let {
-                append("\n［Samsung 備援原因：")
+                append("\n［備援原因：")
                 append(TraditionalChinese.convert(it))
                 append('］')
             }

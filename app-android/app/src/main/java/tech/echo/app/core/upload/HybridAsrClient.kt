@@ -19,18 +19,36 @@ import javax.inject.Singleton
 class HybridAsrClient @Inject constructor(
     private val systemSpeech: SystemSpeechAsrClient,
     private val onDevice: MlKitOnDeviceAsrClient,
+    private val diagnosticsStore: AsrDiagnosticsStore,
 ) : AsrClient {
 
     override suspend fun transcribe(audioFile: File): List<AsrUtterance> {
+        val startedAt = System.currentTimeMillis()
         return try {
             systemSpeech.transcribe(audioFile)
         } catch (systemError: Throwable) {
+            val systemReason =
+                "${systemError.javaClass.simpleName}: ${systemError.message ?: "未知錯誤"}"
             Log.i(
                 TAG,
-                "system high-accuracy ASR unavailable; falling back to ML Kit: " +
-                    "${systemError.javaClass.simpleName}: ${systemError.message}",
+                "system high-accuracy ASR unavailable; falling back to ML Kit: $systemReason",
             )
-            onDevice.transcribe(audioFile)
+
+            val result = onDevice.transcribe(audioFile)
+            val localDiagnostic = diagnosticsStore.consume(audioFile.absolutePath)
+            val reasons = buildList {
+                add("系統高準確率辨識失敗：$systemReason")
+                localDiagnostic?.fallbackReason?.takeIf { it.isNotBlank() }?.let(::add)
+            }
+            diagnosticsStore.record(
+                audioFile.absolutePath,
+                AsrDiagnostic(
+                    engine = localDiagnostic?.engine ?: "Google ML Kit（本機）",
+                    elapsedMs = System.currentTimeMillis() - startedAt,
+                    fallbackReason = reasons.joinToString("；"),
+                ),
+            )
+            result
         }
     }
 

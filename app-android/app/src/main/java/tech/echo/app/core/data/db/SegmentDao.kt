@@ -30,8 +30,14 @@ interface SegmentDao {
     @Query("DELETE FROM segment WHERE date < :beforeDate")
     suspend fun deleteOlderThan(beforeDate: String)
 
-    @Query("SELECT * FROM segment WHERE status IN ('RECORDED', 'UPLOADING', 'TRANSCRIBING', 'FAILED')")
+    @Query("SELECT * FROM segment WHERE status = 'RECORDED' ORDER BY startTime ASC")
     suspend fun findUploadCandidates(): List<SegmentEntity>
+
+    @Query("UPDATE segment SET status = 'RECORDED' WHERE status IN ('UPLOADING', 'TRANSCRIBING')")
+    suspend fun resetInFlightToRecorded(): Int
+
+    @Query("UPDATE segment SET status = 'RECORDED' WHERE status = 'FAILED'")
+    suspend fun resetFailedToRecorded(): Int
 
     @Query("UPDATE segment SET status = :status WHERE id = :id")
     suspend fun updateStatus(id: String, status: String)

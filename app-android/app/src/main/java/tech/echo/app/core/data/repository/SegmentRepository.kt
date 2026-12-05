@@ -21,9 +21,11 @@ class SegmentRepository @Inject constructor(
     suspend fun deleteOlderThan(beforeDate: String) = dao.deleteOlderThan(beforeDate)
 
     suspend fun findPendingUpload(limit: Int): List<SegmentEntity> =
-        dao.findUploadCandidates()
-            .sortedWith(compareBy<SegmentEntity> { it.uploadPriority() }.thenBy { it.startTime })
-            .take(limit)
+        dao.findUploadCandidates().take(limit)
+
+    suspend fun resetInFlightToRecorded(): Int = dao.resetInFlightToRecorded()
+
+    suspend fun resetFailedToRecorded(): Int = dao.resetFailedToRecorded()
 
     suspend fun updateStatus(id: String, status: String) = dao.updateStatus(id, status)
 
@@ -55,11 +57,4 @@ class SegmentRepository @Inject constructor(
     suspend fun getDoneByDate(date: String): List<SegmentEntity> = dao.getDoneByDate(date)
     suspend fun getByDate(date: String): List<SegmentEntity> = dao.getByDate(date)
 
-    private fun SegmentEntity.uploadPriority(): Int =
-        when (status) {
-            SegmentStatus.RECORDED.name -> 0
-            SegmentStatus.UPLOADING.name,
-            SegmentStatus.TRANSCRIBING.name -> 1
-            else -> 2
-        }
 }
