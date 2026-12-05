@@ -47,7 +47,7 @@ class SettingsViewModel @Inject constructor(
 
     fun testAsr() {
         viewModelScope.launch {
-            _asrTest.value = ConnectionTestUiState(testing = true, message = "正在載入本機中文語音模型…")
+            _asrTest.value = ConnectionTestUiState(testing = true, message = "正在檢查／準備本機繁體中文語音模型…")
             _asrTest.value = connectionTester.testAsr().toUiState()
         }
     }
