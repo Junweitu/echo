@@ -19,8 +19,8 @@ android {
         applicationId = "tech.echo.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 23
-        versionName = "0.7.6-hyperos-domain-basic-zhTW"
+        versionCode = 24
+        versionName = "0.7.7-hyperos-recording-protection-zhTW"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

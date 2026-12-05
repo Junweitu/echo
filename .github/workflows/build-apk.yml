@@ -114,9 +114,9 @@ jobs:
         working-directory: app-android
         run: chmod +x gradlew
 
-      - name: Run K100 Pro Max engineering vocabulary regression tests
+      - name: Run K100 recording integrity and vocabulary regression tests
         working-directory: app-android
-        run: ./gradlew --no-daemon :app:testDebugUnitTest --tests "tech.echo.app.core.text.EngineeringTermNormalizerTest" --console=plain --stacktrace
+        run: ./gradlew --no-daemon :app:testDebugUnitTest --tests "tech.echo.app.core.text.EngineeringTermNormalizerTest" --tests "tech.echo.app.core.audio.RecordingEngineTest" --tests "tech.echo.app.core.audio.VadStateMachineTest" --tests "tech.echo.app.core.audio.RingBufferTest" --tests "tech.echo.app.core.audio.WavWriterTest" --console=plain --stacktrace
 
       - name: Build HyperOS stable-signed debug APK
         working-directory: app-android
@@ -141,7 +141,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: echo-0.7.6-hyperos-domain-basic-zhTW-apk
+          name: echo-0.7.7-hyperos-recording-protection-zhTW-apk
           path: app-android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14

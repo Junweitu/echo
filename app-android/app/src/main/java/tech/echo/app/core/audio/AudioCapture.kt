@@ -8,6 +8,8 @@ import android.media.MediaRecorder
 import android.util.Log
 import androidx.annotation.RequiresPermission
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.channels.trySendBlocking
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
@@ -27,14 +29,13 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class AudioCapture {
 
-    private val running = AtomicBoolean(false)
-
     /**
      * 开始采集，返回 PCM 帧流。collect 取消时自动停止并释放 AudioRecord。
      * 需 RECORD_AUDIO 权限（由 Service 在启动前确保已授予）。
      */
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
     fun frames(): Flow<ShortArray> = callbackFlow {
+        val running = AtomicBoolean(false)
         val minBuf = AudioRecord.getMinBufferSize(
             AudioConfig.SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
@@ -46,7 +47,7 @@ class AudioCapture {
             return@callbackFlow
         }
         // 缓冲取「最小值」与「若干帧」的较大者，降低 overrun 丢帧风险
-        val bufferSize = maxOf(minBuf, AudioConfig.FRAME_SAMPLES * 2 * 8)
+        val bufferSize = maxOf(minBuf, AudioConfig.FRAME_SAMPLES * 2 * 20)
 
         @SuppressLint("MissingPermission")
         val record = AudioRecord(
@@ -86,7 +87,12 @@ class AudioCapture {
                     }
                     if (offset == frame.size) {
                         frames++
-                        trySend(frame.copyOf())
+                        // 使用有界緩衝與背壓，不再默默丟棄傳送失敗的 PCM 幀。
+                        val sent = trySendBlocking(frame.copyOf())
+                        if (sent.isFailure) {
+                            Log.w(TAG, "PCM delivery stopped at frame=$frames", sent.exceptionOrNull())
+                            return@Thread
+                        }
                     }
                 }
             } catch (t: Throwable) {
@@ -99,17 +105,19 @@ class AudioCapture {
 
         awaitClose {
             running.set(false)
-            runCatching { readThread.join(500) }
+            // 先停止 AudioRecord，解除阻塞中的 read，再等待執行緒結束。
             runCatching {
                 if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) record.stop()
             }
+            runCatching { readThread.join(1_000) }
             record.release()
             Log.i(TAG, "AudioRecord released")
         }
-    }.flowOn(Dispatchers.IO)
+    }.buffer(PCM_QUEUE_FRAMES).flowOn(Dispatchers.IO)
 
     companion object {
         private const val TAG = "EchoAudioCapture"
+        private const val PCM_QUEUE_FRAMES = 128
     }
 }
 

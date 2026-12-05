@@ -124,7 +124,7 @@ class RecordingEngineTest {
         //    且预录帧数 = 环形缓冲容量 - 2（触发前 2 个未确认有声帧也在缓冲里）
         val tags = readFrameTags(file)
         assertEquals("段首帧应是预录历史帧", 7, tags.first())
-        val tag7InPreroll = AudioConfig.PREROLL_FRAMES - 2
+        val tag7InPreroll = AudioConfig.PREROLL_FRAMES - (AudioConfig.SPEECH_START_FRAMES - 1)
         assertEquals("应补回满缓冲的预录静音帧", tag7InPreroll, tags.count { it == 7 })
 
         // 5) 总帧数 = 预录静音帧(tag7) + 全部有声内容 + 收尾静音帧。
@@ -163,5 +163,43 @@ class RecordingEngineTest {
             assertEquals(voiced.toLong() * AudioConfig.FRAME_MS, it.durationMs)
             assertTrue(File(it.audioPath).exists())
         }
+    }
+
+    @Test
+    fun protectsQuietContinuationAfterNaturalPause() = runTest {
+        val dir = tmp.newFolder("protected")
+        val recorded = mutableListOf<SegmentEntity>()
+        val first = 130
+        val pause = 30
+        val continuation = 120
+        val trailing = AudioConfig.SILENCE_END_FRAMES
+        val frames = List(first) { tagged(1) } +
+            List(pause) { tagged(2) } +
+            List(continuation) { tagged(3) } +
+            List(trailing) { tagged(0) }
+        val probs = List(first) { 0.9f } + List(pause) { 0f } +
+            List(continuation) { 0.4f } + List(trailing) { 0f }
+
+        newEngine(dir, FakeVad(probs), recorded).run(frames.asFlow()) { 1_700_000_000_000L }
+
+        assertEquals(1, recorded.size)
+        val tags = readFrameTags(File(recorded.single().audioPath))
+        assertEquals(first, tags.count { it == 1 })
+        assertEquals(pause, tags.count { it == 2 })
+        assertEquals(continuation, tags.count { it == 3 })
+        assertEquals(trailing, tags.count { it == 0 })
+    }
+
+    @Test
+    fun detectsQuietSpeechAfterQuietRoomCalibration() = runTest {
+        val dir = tmp.newFolder("quiet")
+        val recorded = mutableListOf<SegmentEntity>()
+        val quiet = List(60) { tagged(25) }
+        val voice = List(100) { tagged(150) }
+        val tail = List(AudioConfig.SILENCE_END_FRAMES + 20) { tagged(25) }
+        newEngine(dir, AdaptiveEnergyVadDetector(), recorded)
+            .run((quiet + voice + tail).asFlow()) { 1_700_000_000_000L }
+        assertEquals(1, recorded.size)
+        assertEquals(100, readFrameTags(File(recorded.single().audioPath)).count { it == 150 })
     }
 }

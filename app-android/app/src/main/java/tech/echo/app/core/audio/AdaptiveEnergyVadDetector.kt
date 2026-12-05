@@ -14,8 +14,8 @@ import kotlin.math.sqrt
  * - 真正說話：通常會瞬間高於底噪數倍，交由 VadStateMachine 做起止去抖。
  */
 class AdaptiveEnergyVadDetector(
-    private val minimumSpeechRms: Float = 0.0060f,
-    private val speechToNoiseRatio: Float = 2.65f,
+    private val minimumSpeechRms: Float = 0.0040f,
+    private val speechToNoiseRatio: Float = 2.0f,
 ) : VadDetector {
 
     private var noiseFloor = INITIAL_NOISE_FLOOR
@@ -76,6 +76,6 @@ class AdaptiveEnergyVadDetector(
         private const val SMOOTHING_KEEP = 0.55f
         private const val NOISE_RISE_ALPHA = 0.035f
         private const val NOISE_FALL_ALPHA = 0.080f
-        private const val SPEECH_NOISE_RISE_ALPHA = 0.006f
+        private const val SPEECH_NOISE_RISE_ALPHA = 0.0015f
     }
 }

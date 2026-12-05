@@ -115,4 +115,15 @@ class VadStateMachineTest {
         assertEquals(1, events2.filterIsInstance<VadEvent.SegmentStart>().size)
         assertEquals(1, events2.filterIsInstance<VadEvent.SegmentEnd>().size)
     }
+
+    @Test
+    fun productionSettingsPreserveShortResponseAndQuietTail() {
+        val sm = VadStateMachine()
+        val events = feedAll(sm, voiced(3) + silent(30) + List(15) { 0.4f } +
+            silent(AudioConfig.SILENCE_END_FRAMES))
+        assertEquals(1, events.filterIsInstance<VadEvent.SegmentStart>().size)
+        assertEquals(1, events.filterIsInstance<VadEvent.SegmentEnd>().size)
+        assertEquals(4_800L, events.filterIsInstance<VadEvent.SegmentEnd>().single().durationMs)
+        assertTrue(events.none { it is VadEvent.SegmentDiscarded })
+    }
 }

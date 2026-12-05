@@ -1,6 +1,8 @@
 package tech.echo.app.core.audio
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import tech.echo.app.core.data.db.SegmentEntity
 import tech.echo.app.core.data.db.SegmentStatus
 import java.io.File
@@ -45,7 +47,7 @@ class RecordingEngine(
     /**
      * 消费 PCM 帧流直到流结束或被取消（collect 取消即停采集）。
      *
-     * 每帧：先入环形缓冲（始终滚动保存最近 1.5s），再算 VAD 概率喂状态机，
+     * 每帧：先入环形缓冲（始终滚动保存最近 3s），再算 VAD 概率喂状态机，
      * 按状态机事件决定 开段补开头 / 累积写入 / 落盘 / 丢弃。
      *
      * @param frames 来自 [AudioCapture] 的 16kHz/mono PCM 帧流。
@@ -54,6 +56,7 @@ class RecordingEngine(
     suspend fun run(frames: Flow<ShortArray>, nowMs: () -> Long = { System.currentTimeMillis() }) {
         vad.reset()
         stateMachine.reset()
+        ringBuffer.clear()
         frameCount = 0
         maxProbability = 0f
         onDiagnostic("engine_run_start")
@@ -66,10 +69,15 @@ class RecordingEngine(
                 when (val event = stateMachine.feed(probability)) {
                     is VadEvent.SegmentStart -> startSegment(frame, nowMs())
                     is VadEvent.FrameAppended -> writer?.writeFrame(frame)
-                    is VadEvent.SegmentEnd -> finishSegment(frame, append = true, durationMs = event.durationMs)
+                    is VadEvent.SegmentEnd -> {
+                        finishSegment(frame, append = true, durationMs = event.durationMs)
+                        // 已保存的尾端不用再次補錄；下一段仍保留新到達的 PCM。
+                        ringBuffer.clear()
+                    }
                     is VadEvent.SegmentSplit -> {
                         // 超长强制切段：先落当前段，再把本帧作为新段开头
                         finishSegment(frame, append = false, durationMs = event.durationMs)
+                        ringBuffer.clear()
                         startSegment(frame, nowMs())
                     }
                     is VadEvent.SegmentDiscarded -> discardSegment()
@@ -83,7 +91,7 @@ class RecordingEngine(
             }
         } finally {
             // 流结束/取消：把正在写的段强制收尾，避免丢半截
-            forceFinish()
+            withContext(NonCancellable) { forceFinish() }
             onDiagnostic("engine_run_end frames=$frameCount maxProbability=$maxProbability")
         }
     }
@@ -96,13 +104,13 @@ class RecordingEngine(
         val w = WavWriter(file)
         runCatching {
             w.open()
-            // 防丢句子开头：补回触发点之前最近 ~1.5s 的历史帧
+            // 防丢句子开头：补回触发点之前最近 ~3s 的历史帧
             w.writeFrames(ringBuffer.snapshot())
             w.writeFrame(triggerFrame)
         }.onFailure {
-            // 落盘起步就失败（磁盘满/权限）：放弃这段，不进入录入态
+            onDiagnostic("segment_file_open_failed id=$id error=${it.message}")
             runCatching { w.close() }
-            return
+            throw it
         }
         writer = w
         currentSegmentId = id
@@ -121,11 +129,12 @@ class RecordingEngine(
             w.close()
         }.onFailure {
             onDiagnostic("segment_file_close_failed id=$id error=${it.message}")
+            throw it
         }
         val file = w.file
         writer = null
         currentSegmentId = null
-        // 入库（失败不影响继续录音）
+        // 入庫失敗不可靜默繼續：WAV 仍保留，由服務呈現錄音中斷。
         runCatching {
             onSegmentRecorded(
                 SegmentEntity(
@@ -140,6 +149,7 @@ class RecordingEngine(
             onDiagnostic("segment_recorded id=$id durationMs=$durationMs path=${file.absolutePath}")
         }.onFailure {
             onDiagnostic("segment_insert_failed id=$id error=${it.message}")
+            throw it
         }
         onStatus(tech.echo.app.core.model.RecordingStatus.LISTENING)
     }

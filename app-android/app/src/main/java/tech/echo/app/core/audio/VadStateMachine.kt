@@ -21,6 +21,7 @@ class VadStateMachine(
     private val frameMs: Int = AudioConfig.FRAME_MS,
     private val minSegmentMs: Int = AudioConfig.MIN_SEGMENT_MS,
     private val maxSegmentMs: Int = AudioConfig.MAX_SEGMENT_MS,
+    private val continuationThreshold: Float = minOf(threshold, AudioConfig.VAD_CONTINUATION_THRESHOLD),
 ) {
     private enum class State { SILENCE, RECORDING }
 
@@ -40,7 +41,7 @@ class VadStateMachine(
      * @param probability 该帧有声概率（来自 VadDetector）。
      */
     fun feed(probability: Float): VadEvent {
-        val voiced = probability >= threshold
+        val voiced = probability >= if (state == State.RECORDING) continuationThreshold else threshold
         return when (state) {
             State.SILENCE -> onSilenceState(voiced)
             State.RECORDING -> onRecordingState(voiced)
