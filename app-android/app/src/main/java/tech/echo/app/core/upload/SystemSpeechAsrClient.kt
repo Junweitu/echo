@@ -11,6 +11,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -52,9 +53,13 @@ class SystemSpeechAsrClient @Inject constructor(
         val rawPcm = createRawPcmFile(audioFile)
 
         return try {
-            val text = withTimeout(RECOGNITION_TIMEOUT_MS) {
-                recognizeRawPcm(rawPcm)
-            }.trim()
+            val text = try {
+                withTimeout(RECOGNITION_TIMEOUT_MS) {
+                    recognizeRawPcm(rawPcm)
+                }.trim()
+            } catch (timeout: TimeoutCancellationException) {
+                throw IOException("系統語音辨識逾時（30 秒）", timeout)
+            }
 
             if (text.isBlank()) throw IOException("系統語音辨識沒有回傳文字")
 

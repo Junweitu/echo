@@ -1,6 +1,7 @@
 package tech.echo.app.core.upload
 
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -26,6 +27,8 @@ class HybridAsrClient @Inject constructor(
         val startedAt = System.currentTimeMillis()
         return try {
             systemSpeech.transcribe(audioFile)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (systemError: Throwable) {
             val systemReason =
                 "${systemError.javaClass.simpleName}: ${systemError.message ?: "未知錯誤"}"
@@ -38,7 +41,7 @@ class HybridAsrClient @Inject constructor(
             val localDiagnostic = diagnosticsStore.consume(audioFile.absolutePath)
             val reasons = buildList {
                 add("系統高準確率辨識失敗：$systemReason")
-                localDiagnostic?.fallbackReason?.takeIf { it.isNotBlank() }?.let(::add)
+                localDiagnostic?.fallbackReason?.takeIf { it.isNotBlank() }?.let { add(it) }
             }
             diagnosticsStore.record(
                 audioFile.absolutePath,
