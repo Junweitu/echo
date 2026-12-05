@@ -1,48 +1,41 @@
 package tech.echo.app.core.audio
 
 /**
- * 录音引擎集中配置（见 codex-core-audio.md §2.3/§2.4/§2.5）。
+ * 全天聆聽的音訊集中設定。
  *
- * 所有"魔法数字"集中在此，便于跑两天后调参，也便于单测注入不同值。
+ * 0.7.0 起不再每 32ms 執行 Silero 神經網路；待命階段只做極輕量 RMS 能量判斷。
+ * 100ms 一幀可把 coroutine/配置/複製喚醒次數降到原來約三分之一，
+ * 仍以預錄緩衝補回句首，兼顧省電與不漏字。
  */
 object AudioConfig {
-    /** 采样率：16kHz（ASR 够用又省空间）。 */
+    /** ASR 與錄音統一使用 16kHz mono PCM16。 */
     const val SAMPLE_RATE = 16_000
 
-    /** 单帧采样点数：Silero VAD 要求 512（32ms@16kHz）。 */
-    const val FRAME_SAMPLES = 512
-
-    /** 单帧毫秒数（512 / 16000 = 32ms）。 */
+    /** 100ms 一幀；全天待命時每秒只處理 10 幀。 */
+    const val FRAME_SAMPLES = 1_600
     const val FRAME_MS = FRAME_SAMPLES * 1000 / SAMPLE_RATE
 
-    // —— VAD 状态机 ——
-    /** 有声概率阈值：高于视为有声帧。 */
+    // —— 超低功耗 VAD 狀態機 ——
     const val VAD_THRESHOLD = 0.5f
 
-    /**
-     * Silero 漏判时的能量兜底阈值。
-     *
-     * 0.008 约等于 -42dBFS，实测真机说话峰值常在 -20~-40dBFS，静音底噪通常低于 -55dBFS。
-     */
-    const val ENERGY_VAD_RMS_THRESHOLD = 0.008f
+    /** 舊測試/相容程式碼保留；0.7.0 正式路徑改由 AdaptiveEnergyVadDetector 自行估底噪。 */
+    const val ENERGY_VAD_RMS_THRESHOLD = 0.006f
 
-    /** 连续多少有声帧确认进入"录入中"（去抖，避免瞬时噪声触发）。 */
-    const val SPEECH_START_FRAMES = 3
+    /** 連續約 200ms 明顯人聲才啟動片段，避免碰撞聲誤觸發。 */
+    const val SPEECH_START_FRAMES = 2
 
-    /** 连续多少静音帧判定一段结束（约 0.8 秒 ÷ 32ms ≈ 25 帧）。 */
-    const val SILENCE_END_FRAMES = 25
+    /** 約 900ms 靜音結束一段，保留自然停頓又避免片段過碎。 */
+    const val SILENCE_END_FRAMES = 9
 
-    // —— 环形预录缓冲 ——
-    /** 预录时长毫秒：触发录入时回补这么久的历史帧，防丢句子开头。 */
+    // —— 環形預錄緩衝 ——
+    /** 觸發前保留 1.5 秒，補回 VAD 判定前的句首。 */
     const val PREROLL_MS = 1_500
-
-    /** 预录缓冲容纳的帧数（1500 / 32 ≈ 47 帧）。 */
     const val PREROLL_FRAMES = PREROLL_MS / FRAME_MS
 
-    // —— 片段边界 ——
-    /** 最短段毫秒：短于此丢弃（滤掉咳嗽/关门等孤立噪声）。 */
-    const val MIN_SEGMENT_MS = 1_000
+    // —— 片段邊界 ——
+    /** 過短通常是碰撞/咳嗽；丟棄可省掉不必要的 ASR。 */
+    const val MIN_SEGMENT_MS = 800
 
-    /** 最长段毫秒：超过强制切段（便于后续并发转写）。 */
+    /** 單段最多 60 秒，避免超長檔佔用記憶體。 */
     const val MAX_SEGMENT_MS = 60_000
 }
