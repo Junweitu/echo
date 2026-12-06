@@ -85,7 +85,7 @@ jobs:
           build = Path('app-android/app/build.gradle.kts').read_text(encoding='utf-8')
 
           required_service = [
-              'AdaptiveEnergyVadDetector()',
+              'WebRtcVadDetector(',
               'Channel.CONFLATED',
               'ASR_BATCH_DELAY_MS',
               'wakeLocalAsr(',
@@ -107,7 +107,9 @@ jobs:
           if 'SileroVadDetector(' in service:
               raise SystemExit('Legacy Silero VAD still present in RecordingService')
 
-          print('Verified: adaptive low-power VAD + batched ML Kit on-device ASR')
+          if 'com.github.gkonovalov.android-vad:webrtc:2.0.10' not in build:
+              raise SystemExit('WebRTC VAD dependency missing')
+          print('Verified: WebRTC low-power VAD + batched ML Kit on-device ASR')
           PY
 
       - name: Make Gradle wrapper executable
@@ -116,7 +118,7 @@ jobs:
 
       - name: Run K100 recording integrity and vocabulary regression tests
         working-directory: app-android
-        run: ./gradlew --no-daemon :app:testDebugUnitTest --tests "tech.echo.app.core.text.EngineeringTermNormalizerTest" --tests "tech.echo.app.core.audio.RecordingEngineTest" --tests "tech.echo.app.core.audio.VadStateMachineTest" --tests "tech.echo.app.core.audio.RingBufferTest" --tests "tech.echo.app.core.audio.WavWriterTest" --tests "tech.echo.app.core.audio.SafeAudioReplacementTest" --tests "tech.echo.app.ui.detail.TranscriptTimelineTest" --tests "tech.echo.app.ui.detail.TranscriptPlaybackQueueTest" --tests "tech.echo.app.core.summary.CorrectedTranscriptSummaryTest" --console=plain --stacktrace
+        run: ./gradlew --no-daemon :app:testDebugUnitTest --tests "tech.echo.app.core.text.EngineeringTermNormalizerTest" --tests "tech.echo.app.core.audio.RecordingEngineTest" --tests "tech.echo.app.core.audio.WebRtcFrameVotesTest" --tests "tech.echo.app.core.audio.VadStateMachineTest" --tests "tech.echo.app.core.audio.RingBufferTest" --tests "tech.echo.app.core.audio.WavWriterTest" --tests "tech.echo.app.core.audio.SafeAudioReplacementTest" --tests "tech.echo.app.ui.detail.TranscriptTimelineTest" --tests "tech.echo.app.ui.detail.TranscriptPlaybackQueueTest" --tests "tech.echo.app.core.summary.CorrectedTranscriptSummaryTest" --console=plain --stacktrace
 
       - name: Build HyperOS stable-signed debug APK
         working-directory: app-android
@@ -141,7 +143,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: echo-0.7.14-hyperos-noise-adaptation-zhTW-apk
+          name: echo-0.7.15-hyperos-webrtc-vad-zhTW-apk
           path: app-android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14

@@ -42,7 +42,7 @@ import javax.inject.Inject
 /**
  * 錄音前台服務。
  *
- * captureJob 持續以 16 kHz 低成本讀取麥克風，用 AdaptiveEnergyVadDetector 切出人聲片段。
+ * captureJob 持續以 16 kHz 低成本讀取麥克風，用 WebRtcVadDetector 切出人聲片段。
  * 全天待命不再執行 Silero/Zipformer 神經網路。
  *
  * 片段入庫後只送一個 conflated wakeup；ASR queue 會先等待一小段時間再批次處理，
@@ -67,7 +67,6 @@ class RecordingService : Service() {
     private val asrWakeups = Channel<Unit>(Channel.CONFLATED)
 
     private val audioCapture = AudioCapture()
-    private var vad: VadDetector? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -180,8 +179,8 @@ class RecordingService : Service() {
 
         // Echo 只是麥克風記錄器，不申請 VOICE_COMMUNICATION Audio Focus。
         // 真正的電話/VoIP App 由 Android 的音訊輸入優先權機制處理。
-        // 全天待命只做 RMS/底噪自適應，不跑神經網路 VAD。
-        val detector = vad ?: AdaptiveEnergyVadDetector().also { vad = it }
+        // 每個收音工作獨立持有原生 VAD，避免暫停/恢復時共用或釋放錯誤。
+        val detector = WebRtcVadDetector(onFallback = { error -> Log.w(TAG, "WebRTC VAD fallback", error) })
 
         val engine = RecordingEngine(
             audioDir = File(filesDir, "audio"),
@@ -211,6 +210,7 @@ class RecordingService : Service() {
                 stateHolder.update(RecordingStatus.PAUSED)
                 updateNotification(RecordingStatus.PAUSED)
             }
+            detector.close()
         }
     }
 
@@ -352,8 +352,6 @@ class RecordingService : Service() {
         stopRecording()
         asrWakeups.close()
         serviceScope.cancel()
-        runCatching { vad?.close() }
-        vad = null
         super.onDestroy()
     }
 
