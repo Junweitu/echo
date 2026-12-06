@@ -1,5 +1,7 @@
 package tech.echo.app.ui.detail
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -15,6 +17,8 @@ import tech.echo.app.core.data.repository.SegmentRepository
 import tech.echo.app.core.model.DailySummary
 import tech.echo.app.core.model.TranscriptSegment
 import tech.echo.app.core.summary.SummaryGenerator
+import tech.echo.app.core.diagnostics.DiagnosticExporter
+import tech.echo.app.core.diagnostics.DiagnosticExportResult
 import javax.inject.Inject
 
 data class DetailUiState(
@@ -57,6 +61,9 @@ class DetailViewModel @Inject constructor(
             isRegeneratingSummary = false,
         ),
     )
+
+    suspend fun exportDiagnostics(context: Context, uri: Uri, includeTranscript: Boolean, includeAudio: Boolean): DiagnosticExportResult =
+        DiagnosticExporter.export(context, uri, date, segmentRepository.getByDate(date), includeTranscript, includeAudio)
 
     suspend fun saveCorrection(segmentId: String, text: String?): Boolean {
         if (!segmentRepository.updateCorrection(segmentId, date, text)) return false

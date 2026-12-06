@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import java.util.concurrent.atomic.AtomicBoolean
+import tech.echo.app.core.diagnostics.RecordingDiagnostics
 
 /**
  * 麦克风采集（见 codex-core-audio.md §2.2）。
@@ -68,6 +69,7 @@ class AudioCapture {
         running.set(true)
         record.startRecording()
         Log.i(TAG, "AudioRecord started minBuf=$minBuf bufferSize=$bufferSize state=${record.recordingState}")
+        RecordingDiagnostics.add("microphone_started state=${record.recordingState} bufferSize=$bufferSize")
 
         // 在 IO 线程循环读满整帧再推
         val readThread = Thread {
@@ -82,6 +84,7 @@ class AudioCapture {
                         val read = record.read(frame, offset, frame.size - offset)
                         if (read < 0) {
                             Log.w(TAG, "AudioRecord read error=$read frames=$frames")
+                            RecordingDiagnostics.add("microphone_read_error code=$read frames=$frames")
                             close(AudioCaptureException("AudioRecord.read 错误码：$read"))
                             return@Thread
                         }
@@ -93,6 +96,7 @@ class AudioCapture {
                             val silenced = runCatching { record.activeRecordingConfiguration?.isClientSilenced }.getOrNull()
                             if (silenced != lastSilenced) {
                                 Log.w(TAG, "microphone clientSilenced=$silenced frames=$frames")
+                                RecordingDiagnostics.add("microphone clientSilenced=$silenced frames=$frames")
                                 lastSilenced = silenced
                             }
                         }

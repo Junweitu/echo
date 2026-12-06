@@ -34,6 +34,7 @@ import tech.echo.app.MainActivity
 import tech.echo.app.R
 import tech.echo.app.core.data.repository.SegmentRepository
 import tech.echo.app.core.model.RecordingStatus
+import tech.echo.app.core.diagnostics.RecordingDiagnostics
 import tech.echo.app.core.upload.UploadProcessor
 import tech.echo.app.core.upload.UploadWorkScheduler
 import java.io.File
@@ -180,7 +181,10 @@ class RecordingService : Service() {
         // Echo 只是麥克風記錄器，不申請 VOICE_COMMUNICATION Audio Focus。
         // 真正的電話/VoIP App 由 Android 的音訊輸入優先權機制處理。
         // 每個收音工作獨立持有原生 VAD，避免暫停/恢復時共用或釋放錯誤。
-        val detector = WebRtcVadDetector(onFallback = { error -> Log.w(TAG, "WebRTC VAD fallback", error) })
+        val detector = WebRtcVadDetector(onFallback = { error ->
+            Log.w(TAG, "WebRTC VAD fallback", error)
+            RecordingDiagnostics.add("vad_fallback type=${error.javaClass.simpleName}")
+        })
 
         val engine = RecordingEngine(
             audioDir = File(filesDir, "audio"),
@@ -194,7 +198,10 @@ class RecordingService : Service() {
                 stateHolder.update(status)
                 updateNotification(status)
             },
-            onDiagnostic = { message -> Log.i(TAG, message) },
+            onDiagnostic = { message ->
+                Log.i(TAG, message)
+                RecordingDiagnostics.add(message.substringBefore(" path="))
+            },
         )
 
         captureJob = serviceScope.launch {
@@ -207,6 +214,7 @@ class RecordingService : Service() {
                     return@onFailure
                 }
                 Log.w(TAG, "recording loop failed", it)
+                RecordingDiagnostics.add("recording_loop_failed type=${it.javaClass.simpleName}")
                 stateHolder.update(RecordingStatus.PAUSED)
                 updateNotification(RecordingStatus.PAUSED)
             }
