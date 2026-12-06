@@ -38,6 +38,16 @@ class RecordingEngineTest {
     private fun tagged(tag: Int): ShortArray =
         ShortArray(AudioConfig.FRAME_SAMPLES) { tag.toShort() }
 
+    // A constant tag is a test marker, not realistic speech. Vary amplitude across
+    // syllables while retaining the marker in the first sample for loss assertions.
+    private fun modulated(tag: Int, amplitude: Int, index: Int): ShortArray {
+        val scale = if (index % 7 < 3) 1 else 2
+        return ShortArray(AudioConfig.FRAME_SAMPLES) { sample ->
+            if (sample == 0) tag.toShort()
+            else (amplitude * scale * if (sample % 20 < 10) 1 else -1).toShort()
+        }
+    }
+
     /** 读出 WAV 的 PCM 部分，按帧还原每帧的 tag（取首采样）。 */
     private fun readFrameTags(file: File): List<Int> {
         RandomAccessFile(file, "r").use { raf ->
@@ -195,7 +205,7 @@ class RecordingEngineTest {
         val dir = tmp.newFolder("quiet")
         val recorded = mutableListOf<SegmentEntity>()
         val quiet = List(60) { tagged(25) }
-        val voice = List(100) { tagged(150) }
+        val voice = List(100) { modulated(150, 150, it) }
         val tail = List(AudioConfig.SILENCE_END_FRAMES + 20) { tagged(25) }
         newEngine(dir, AdaptiveEnergyVadDetector(), recorded)
             .run((quiet + voice + tail).asFlow()) { 1_700_000_000_000L }
@@ -223,7 +233,7 @@ class RecordingEngineTest {
         val recorded = mutableListOf<SegmentEntity>()
         val quiet = List(60) { tagged(25) }
         val loud = List(20) { tagged(700) }
-        val continued = List(400) { tagged(140) }
+        val continued = List(400) { modulated(140, 140, it) }
         val tail = List(AudioConfig.SILENCE_END_FRAMES + 10) { tagged(25) }
         newEngine(tmp.newFolder("sustained"), AdaptiveEnergyVadDetector(), recorded)
             .run((quiet + loud + continued + tail).asFlow()) { 1_700_000_000_000L }
@@ -243,5 +253,53 @@ class RecordingEngineTest {
             .run(probs.mapIndexed { index, _ -> tagged(index + 1) }.asFlow()) { 1_700_000_000_000L }
         assertEquals(1, recorded.size)
         assertEquals((1..probs.size).toList(), readFrameTags(File(recorded.single().audioPath)))
+    }
+
+    @Test
+    fun steadyNoiseAfterSpeechEndsRecordingAndSpeechCanResume() = runTest {
+        val recorded = mutableListOf<SegmentEntity>()
+        val quiet = List(60) { tagged(25) }
+        val speech = List(120) { modulated(701, 700, it) }
+        val fan = List(1800) { tagged(300 + it % 12) }
+        val nextSpeech = List(100) { modulated(702, 900, it) }
+        val tail = List(180) { tagged(305) }
+        newEngine(tmp.newFolder("fan_after_speech"), AdaptiveEnergyVadDetector(), recorded)
+            .run((quiet + speech + fan + nextSpeech + tail).asFlow()) { 1_700_000_000_000L }
+        assertEquals(2, recorded.size)
+        assertTrue(recorded[0].conversationId != recorded[1].conversationId)
+        val first = readFrameTags(File(recorded[0].audioPath))
+        val second = readFrameTags(File(recorded[1].audioPath))
+        assertEquals(120, first.count { it == 701 })
+        assertEquals(100, second.count { it == 702 })
+        assertTrue(recorded[0].durationMs < 35_000L)
+        assertTrue(recorded[1].durationMs < 35_000L)
+    }
+
+    @Test
+    fun steadyFanAtStartupDoesNotGenerateMinuteAfterMinuteOfAudio() = runTest {
+        val recorded = mutableListOf<SegmentEntity>()
+        val fan = List(1800) { tagged(450 + it % 14) }
+        newEngine(tmp.newFolder("fan_start"), AdaptiveEnergyVadDetector(), recorded)
+            .run(fan.asFlow()) { 1_700_000_000_000L }
+        assertTrue(recorded.size <= 1)
+        assertTrue(recorded.all { it.durationMs < 20_000L })
+    }
+
+    @Test
+    fun speechOverEstablishedFanWithSevenSecondPauseRemainsOneRecording() = runTest {
+        val recorded = mutableListOf<SegmentEntity>()
+        val fan = List(80) { tagged(100 + it % 5) }
+        val first = List(110) { modulated(801, 330, it) }
+        val pause = List(70) { tagged(102) }
+        val second = List(120) { modulated(802, 260, it) }
+        val tail = List(180) { tagged(103) }
+        newEngine(tmp.newFolder("fan_pause"), AdaptiveEnergyVadDetector(), recorded)
+            .run((fan + first + pause + second + tail).asFlow()) { 1_700_000_000_000L }
+        // A brief startup false positive is allowed, but both speech portions must
+        // remain in a single recording and every tagged speech frame is retained.
+        val speechFiles = recorded.map { readFrameTags(File(it.audioPath)) }.filter { it.contains(801) || it.contains(802) }
+        assertEquals(1, speechFiles.size)
+        assertEquals(110, speechFiles.single().count { it == 801 })
+        assertEquals(120, speechFiles.single().count { it == 802 })
     }
 }

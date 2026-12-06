@@ -18,7 +18,7 @@ object AudioConfig {
     // —— 超低功耗 VAD 狀態機 ——
     const val VAD_THRESHOLD = 0.5f
     /** 已開始錄音時採較低門檻，保護尾音及較輕的語音。 */
-    const val VAD_CONTINUATION_THRESHOLD = 0.20f
+    const val VAD_CONTINUATION_THRESHOLD = 0.30f
 
     /** 舊測試/相容程式碼保留；0.7.0 正式路徑改由 AdaptiveEnergyVadDetector 自行估底噪。 */
     const val ENERGY_VAD_RMS_THRESHOLD = 0.006f

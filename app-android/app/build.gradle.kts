@@ -19,8 +19,8 @@ android {
         applicationId = "tech.echo.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 30
-        versionName = "0.7.13-hyperos-segment-playback-zhTW"
+        versionCode = 31
+        versionName = "0.7.14-hyperos-noise-adaptation-zhTW"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

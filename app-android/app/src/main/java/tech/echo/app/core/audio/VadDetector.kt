@@ -14,8 +14,11 @@ interface VadDetector {
      */
     fun probability(frame: ShortArray): Float
 
-    /** 錄音中停止將語音學成背景噪音；其他偵測器可不實作。 */
+    /** 提供目前錄音狀態，讓偵測器保護人聲及調整底噪。 */
     fun setRecordingActive(active: Boolean) {}
+
+    /** 輕量診斷資訊，不含原始聲音或逐字稿。 */
+    fun diagnosticSnapshot(): String = ""
 
     /** 重置内部状态（Silero 是有状态 RNN，新会话或长静音后需重置）。 */
     fun reset()

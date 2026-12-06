@@ -86,7 +86,7 @@ class RecordingEngine(
                     is VadEvent.Idle -> { /* 静音待命，无动作 */ }
                 }
                 if (frameCount % DIAGNOSTIC_LOG_EVERY_FRAMES == 0) {
-                    onDiagnostic("engine_progress frames=$frameCount maxProbability=$maxProbability")
+                    onDiagnostic("engine_progress frames=$frameCount maxProbability=$maxProbability ${vad.diagnosticSnapshot()}")
                 }
                 // 环形缓冲始终保存最近历史（放在事件处理后，避免把刚补过的开头帧重复入缓冲）
                 ringBuffer.push(frame)
