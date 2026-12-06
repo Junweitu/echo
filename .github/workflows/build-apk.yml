@@ -50,6 +50,37 @@ jobs:
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager "platforms;android-36" "build-tools;36.1.0"
 
+      - name: Fetch and verify pinned Silero v6.3 model
+        run: |
+          set -euo pipefail
+          ASSETS=app-android/app/src/main/assets
+          mkdir -p "$ASSETS"
+          BASE=https://raw.githubusercontent.com/snakers4/silero-vad/v6.3
+          curl --fail --location --retry 3 "$BASE/src/silero_vad/data/silero_vad_16k_op15.onnx" -o "$ASSETS/silero_vad_v63.onnx"
+          curl --fail --location --retry 3 "$BASE/LICENSE" -o "$ASSETS/silero_vad_LICENSE.txt"
+          test "$(git hash-object "$ASSETS/silero_vad_v63.onnx")" = "5c410bd6007678b51ae10154497ee4ad553864c2"
+          test "$(git hash-object "$ASSETS/silero_vad_LICENSE.txt")" = "0bf5e90cac691b999d4a35044f97167d7bbbf0b9"
+          python3 -m pip install --quiet onnxruntime==1.23.2
+          python3 - <<'PY'
+          import numpy as np
+          import onnxruntime as ort
+          model = 'app-android/app/src/main/assets/silero_vad_v63.onnx'
+          opts = ort.SessionOptions()
+          opts.intra_op_num_threads = 1
+          opts.inter_op_num_threads = 1
+          s = ort.InferenceSession(model, sess_options=opts, providers=['CPUExecutionProvider'])
+          assert {i.name for i in s.get_inputs()} == {'input', 'state', 'sr'}
+          assert {o.name for o in s.get_outputs()} == {'output', 'stateN'}
+          state = np.zeros((2, 1, 128), np.float32)
+          for _ in range(64):
+              p, state = s.run(['output', 'stateN'], {'input': np.zeros((1, 576), np.float32), 'state': state, 'sr': np.array(16000, np.int64)})
+              assert p.shape == (1, 1) and state.shape == (2, 1, 128)
+              assert np.isfinite(p).all() and np.isfinite(state).all()
+              assert 0 <= p.item() <= 1
+          assert p.item() < .3, p
+          print('Silero v6.3 model schema and recurrent silence inference verified')
+          PY
+
       - name: Convert app source text to Taiwan Traditional Chinese
         run: |
           python3 -m pip install --quiet opencc-python-reimplemented
@@ -85,7 +116,7 @@ jobs:
           build = Path('app-android/app/build.gradle.kts').read_text(encoding='utf-8')
 
           required_service = [
-              'WebRtcVadDetector(',
+              'SileroOnnxVadDetector(',
               'Channel.CONFLATED',
               'ASR_BATCH_DELAY_MS',
               'wakeLocalAsr(',
@@ -104,12 +135,12 @@ jobs:
               raise SystemExit('ML Kit Speech Recognition alpha2 dependency missing')
           if 'sherpa-onnx' in build:
               raise SystemExit('Legacy sherpa-onnx dependency still present')
-          if 'SileroVadDetector(' in service:
-              raise SystemExit('Legacy Silero VAD still present in RecordingService')
+          if 'libs.onnxruntime.android' not in build:
+              raise SystemExit('ONNX Runtime dependency missing')
 
           if 'com.github.gkonovalov.android-vad:webrtc:2.0.10' not in build:
               raise SystemExit('WebRTC VAD dependency missing')
-          print('Verified: WebRTC low-power VAD + batched ML Kit on-device ASR')
+          print('Verified: Silero v6.3 ONNX VAD + batched ML Kit on-device ASR')
           PY
 
       - name: Make Gradle wrapper executable
@@ -118,7 +149,7 @@ jobs:
 
       - name: Run K100 recording integrity and vocabulary regression tests
         working-directory: app-android
-        run: ./gradlew --no-daemon :app:testDebugUnitTest --tests "tech.echo.app.core.text.EngineeringTermNormalizerTest" --tests "tech.echo.app.core.audio.RecordingEngineTest" --tests "tech.echo.app.core.audio.WebRtcFrameVotesTest" --tests "tech.echo.app.core.audio.WebRtcSpeechEvidenceTest" --tests "tech.echo.app.core.diagnostics.DiagnosticZipTest" --tests "tech.echo.app.core.audio.VadStateMachineTest" --tests "tech.echo.app.core.audio.RingBufferTest" --tests "tech.echo.app.core.audio.WavWriterTest" --tests "tech.echo.app.core.audio.SafeAudioReplacementTest" --tests "tech.echo.app.ui.detail.TranscriptTimelineTest" --tests "tech.echo.app.ui.detail.TranscriptPlaybackQueueTest" --tests "tech.echo.app.core.summary.CorrectedTranscriptSummaryTest" --console=plain --stacktrace
+        run: ./gradlew --no-daemon :app:testDebugUnitTest --tests "tech.echo.app.core.text.EngineeringTermNormalizerTest" --tests "tech.echo.app.core.audio.RecordingEngineTest" --tests "tech.echo.app.core.audio.WebRtcFrameVotesTest" --tests "tech.echo.app.core.audio.WebRtcSpeechEvidenceTest" --tests "tech.echo.app.core.audio.SileroPcmBlocksTest" --tests "tech.echo.app.core.diagnostics.DiagnosticZipTest" --tests "tech.echo.app.core.audio.VadStateMachineTest" --tests "tech.echo.app.core.audio.RingBufferTest" --tests "tech.echo.app.core.audio.WavWriterTest" --tests "tech.echo.app.core.audio.SafeAudioReplacementTest" --tests "tech.echo.app.ui.detail.TranscriptTimelineTest" --tests "tech.echo.app.ui.detail.TranscriptPlaybackQueueTest" --tests "tech.echo.app.core.summary.CorrectedTranscriptSummaryTest" --console=plain --stacktrace
 
       - name: Build HyperOS stable-signed debug APK
         working-directory: app-android
@@ -130,6 +161,7 @@ jobs:
       - name: Verify stable signing certificate
         run: |
           APK="app-android/app/build/outputs/apk/debug/app-debug.apk"
+          unzip -p "$APK" assets/silero_vad_v63.onnx | git hash-object --stdin | grep -Fx '5c410bd6007678b51ae10154497ee4ad553864c2'
           "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --print-certs "$APK"
           ACTUAL=$("$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --print-certs "$APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
           EXPECTED="00f271bc954d9e2b43eb4b46954017e43088d5ba06a91e206f33d06b0ea24a91"
@@ -143,7 +175,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: echo-0.7.17-hyperos-webrtc-evidence-zhTW-apk
+          name: echo-0.7.18-hyperos-silero-v63-zhTW-apk
           path: app-android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14

@@ -43,8 +43,8 @@ import javax.inject.Inject
 /**
  * 錄音前台服務。
  *
- * captureJob 持續以 16 kHz 低成本讀取麥克風，用 WebRtcVadDetector 切出人聲片段。
- * 全天待命不再執行 Silero/Zipformer 神經網路。
+ * captureJob 持續以 16 kHz 低成本讀取麥克風，用 SileroOnnxVadDetector 切出人聲片段。
+ * 全天待命使用單執行緒 Silero VAD v6.3，ASR 仍採批次執行。
  *
  * 片段入庫後只送一個 conflated wakeup；ASR queue 會先等待一小段時間再批次處理，
  * 把連續對話的多個片段集中送給 Google ML Kit 裝置端辨識，避免每句話都重新喚醒模型。
@@ -181,8 +181,8 @@ class RecordingService : Service() {
         // Echo 只是麥克風記錄器，不申請 VOICE_COMMUNICATION Audio Focus。
         // 真正的電話/VoIP App 由 Android 的音訊輸入優先權機制處理。
         // 每個收音工作獨立持有原生 VAD，避免暫停/恢復時共用或釋放錯誤。
-        val detector = WebRtcVadDetector(onFallback = { error ->
-            Log.w(TAG, "WebRTC VAD fallback", error)
+        val detector = SileroOnnxVadDetector(applicationContext, onFallback = { error ->
+            Log.w(TAG, "VAD fallback", error)
             RecordingDiagnostics.add("vad_fallback type=${error.javaClass.simpleName}")
         })
 

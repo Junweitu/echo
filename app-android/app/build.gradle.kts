@@ -19,8 +19,8 @@ android {
         applicationId = "tech.echo.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 34
-        versionName = "0.7.17-hyperos-webrtc-evidence-zhTW"
+        versionCode = 35
+        versionName = "0.7.18-hyperos-silero-v63-zhTW"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -88,7 +88,8 @@ dependencies {
     // Google ML Kit 裝置端語音辨識：優先 Advanced（若裝置/AICore 支援），
     // 否則自動退回 Basic。兩者都在手機本機辨識，不按錄音時數計費。
     implementation("com.google.mlkit:genai-speech-recognition:1.0.0-alpha2")
-    implementation("com.github.gkonovalov.android-vad:webrtc:2.0.10")
+    implementation("com.github.gkonovalov.android-vad:webrtc:2.0.10") // fallback
+    implementation(libs.onnxruntime.android)
 
     // 網路只用於首次下載本機語音模型與 DeepSeek LLM；日常 ASR 不上傳錄音。
     implementation(libs.okhttp)
