@@ -15,19 +15,23 @@ class WebRtcVadDetector(
     private val fallback = AdaptiveEnergyVadDetector()
     private var native: VadWebRTC? = null
     private var votes: WebRtcFrameVotes? = null
+    private val evidence = WebRtcSpeechEvidence()
+    private var rawScore = 0f
     private var lastScore = 0f
     private var recordingActive = false
 
     override fun reset() {
         closeNative()
         fallback.reset()
+        evidence.reset()
+        rawScore = 0f
         lastScore = 0f
         recordingActive = false
         try {
             val detector = VadWebRTC(
                 sampleRate = SampleRate.SAMPLE_RATE_16K,
                 frameSize = FrameSize.FRAME_SIZE_320,
-                mode = Mode.AGGRESSIVE,
+                mode = Mode.VERY_AGGRESSIVE,
                 speechDurationMs = 0,
                 silenceDurationMs = 0,
             )
@@ -51,11 +55,13 @@ class WebRtcVadDetector(
         val backupScore = fallback.probability(frame)
         val classifier = votes
         if (classifier == null) {
+            rawScore = backupScore
             lastScore = backupScore
             return lastScore
         }
         lastScore = try {
-            classifier.score(frame)
+            rawScore = classifier.score(frame)
+            evidence.filter(rawScore)
         } catch (error: Exception) {
             closeNative()
             onFallback(error)
@@ -69,7 +75,7 @@ class WebRtcVadDetector(
     }
 
     override fun diagnosticSnapshot(): String =
-        "vad=${if (votes != null) "webrtc" else "energy_fallback"} speechFraction=$lastScore recording=$recordingActive ${fallback.diagnosticSnapshot()}"
+        "vad=${if (votes != null) "webrtc" else "energy_fallback"} mode=3 rawSpeechFraction=$rawScore speechFraction=$lastScore oneSecondSpeechFraction=${evidence.fraction} recording=$recordingActive ${fallback.diagnosticSnapshot()}"
 
     private fun closeNative() {
         votes = null

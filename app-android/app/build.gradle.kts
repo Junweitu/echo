@@ -19,8 +19,8 @@ android {
         applicationId = "tech.echo.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 33
-        versionName = "0.7.16-hyperos-diagnostics-export-zhTW"
+        versionCode = 34
+        versionName = "0.7.17-hyperos-webrtc-evidence-zhTW"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
