@@ -60,7 +60,7 @@ jobs:
           curl --fail --location --retry 3 "$BASE/LICENSE" -o "$ASSETS/silero_vad_LICENSE.txt"
           test "$(git hash-object "$ASSETS/silero_vad_v63.onnx")" = "5c410bd6007678b51ae10154497ee4ad553864c2"
           test "$(git hash-object "$ASSETS/silero_vad_LICENSE.txt")" = "0bf5e90cac691b999d4a35044f97167d7bbbf0b9"
-          python3 -m pip install --quiet onnxruntime==1.23.2
+          python3 -m pip install --quiet onnxruntime==1.26.0
           python3 - <<'PY'
           import numpy as np
           import onnxruntime as ort
